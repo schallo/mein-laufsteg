@@ -1,15 +1,12 @@
 import { type BufferGeometry, Euler, IcosahedronGeometry, Matrix4, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loft, rigid, type Ring, type Weights } from './loft';
-import { JOINTS } from './skeleton';
+import { JOINTS, type Side, SIDES, sign } from './skeleton';
 
 export * from './skeleton';
 
 /** Parts of the body that clothes can hide. 'top' and 'shorts' are the plain clothes she always wears underneath. */
 export type Region = 'kopf' | 'top' | 'shorts' | 'oberarme' | 'unterarme' | 'haende' | 'oberschenkel' | 'schienbeine' | 'fuesse';
-export type Side = 'L' | 'R';
-export const SIDES: Side[] = ['L', 'R'];
-export const sign = (side: Side) => (side === 'L' ? 1 : -1);
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 export const merge = (gs: BufferGeometry[]) => (gs.length === 1 ? gs[0] : mergeGeometries(gs));

@@ -1,18 +1,32 @@
-import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, Group, LoopOnce, type Material, MeshLambertMaterial, SkinnedMesh } from 'three';
-import type { Hex, MoveId } from '../data/types';
+import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, Group, LoopOnce, type Material, MeshLambertMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import type { Hex, MoveId, Piece, PieceId } from '../data/types';
+import { colorsOf, type Outfit, wornPieces } from '../logic/outfit';
 import { paper } from '../world/lights';
 import { type BoneName, buildBody, buildSkeleton, facePatch, type Region } from './body';
 import { Face } from './face';
+import { buildGarment, FIXED, type Garment } from './garments';
+import { buildHair, type HairId } from './hair';
 import { clipFrom, MOVES } from './moves';
+import { legPoints, type Skirt, SkirtSolver } from './skirt';
 
-const SKIN = '#fbc7a4';
+export interface Look { hair: HairId; hairColor: Hex; skin: Hex }
+export const FIRST_LOOK: Look = { hair: 'lange-wellen', hairColor: '#8c3b2a', skin: '#fbc7a4' };
+
+interface Sewn { piece: Piece; garment: Garment; meshes: { part: string; mesh: SkinnedMesh; material: MeshLambertMaterial }[] }
+
 const PLAIN = '#f2ece4';
+
+const TURN = new Quaternion();
+const HAND = new Quaternion();
+const AXIS = new Vector3();
+/** hand items lean a little forward and away from her */
+const TILT = new Quaternion().setFromAxisAngle(new Vector3(0.85, 0, -0.5).normalize(), 0.26);
 
 export class Figure {
   readonly group = new Group();
   readonly bone: Record<BoneName, Bone>;
   private skeleton;
-  private skin = paper(SKIN);
+  private skin = paper(FIRST_LOOK.skin);
   private regions = new Map<Region, SkinnedMesh>();
   private face = new Face();
   private mixer = new AnimationMixer(this.group);
@@ -21,6 +35,14 @@ export class Figure {
   /** the move she is making right now */
   current: MoveId = 'stehen';
   private wide = false;
+  private sewn = new Map<PieceId, Sewn>();
+  private worn: Sewn[] = [];
+  private hair = new Map<string, SkinnedMesh>();
+  private hairPaper = paper(FIRST_LOOK.hairColor);
+  private look = FIRST_LOOK;
+  private skirt?: { shape: Skirt; solver: SkirtSolver };
+  /** how fast she moves through the world, metres per second; swings the skirt */
+  readonly velocity = new Vector3();
 
   constructor() {
     const { root, skeleton, bone } = buildSkeleton();
@@ -30,10 +52,10 @@ export class Figure {
     const plain = paper(PLAIN);
     for (const { region, geometry } of buildBody())
       this.regions.set(region, this.bind(geometry, region === 'top' || region === 'shorts' ? plain : this.skin));
-    this.face.paint('#8c3b2a');
     const face = this.bind(facePatch(), new MeshLambertMaterial({ map: this.face.texture, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
     face.castShadow = false;
     face.renderOrder = 2;
+    this.setLook(FIRST_LOOK);
     this.play('stehen');
   }
 
@@ -47,8 +69,66 @@ export class Figure {
     return mesh;
   }
 
-  setSkin(hex: Hex) {
-    this.skin.color.set(hex);
+  /** Dresses her. Pieces are sewn once and kept, so a new colour or changing back is instant. */
+  wear(outfit: Outfit) {
+    this.worn = wornPieces(outfit).map(({ piece }) => this.sew(piece));
+    for (const { piece, meshes } of this.worn) {
+      const colors = colorsOf(outfit, piece);
+      for (const { part, material } of meshes)
+        material.color.set(part === 'main' ? colors.main : part === 'trim' ? colors.trim! : FIXED);
+    }
+    const shape = this.worn.find(w => w.garment.skirt)?.garment.skirt;
+    if (shape !== this.skirt?.shape) this.skirt = shape && { shape, solver: new SkirtSolver(shape) };
+    this.show();
+    const wide = this.worn.some(w => w.garment.wide);
+    if (wide !== this.wide) {
+      this.wide = wide;
+      this.play(this.current);
+    }
+  }
+
+  setLook(look: Look) {
+    this.look = look;
+    this.skin.color.set(look.skin);
+    this.hairPaper.color.set(look.hairColor);
+    this.face.paint(look.hairColor);
+    this.show();
+  }
+
+  private sew(piece: Piece): Sewn {
+    let sewn = this.sewn.get(piece.id);
+    if (!sewn) {
+      const garment = buildGarment(piece.shape);
+      const meshes = garment.meshes.map(({ part, geometry }) => {
+        const material = paper(FIXED);
+        const mesh = this.bind(geometry, material);
+        mesh.name = `${piece.id}-${part}`;
+        return { part, mesh, material };
+      });
+      sewn = { piece, garment, meshes };
+      this.sewn.set(piece.id, sewn);
+    }
+    return sewn;
+  }
+
+  /** Decides which meshes are visible right now. */
+  private show() {
+    const handsFull = MOVES[this.current].bothHands;
+    for (const s of this.sewn.values()) {
+      const on = this.worn.includes(s) && !(handsFull && s.piece.kind === 'hand');
+      for (const { mesh } of s.meshes) mesh.visible = on;
+    }
+    const covered = new Set(this.worn.flatMap(w => w.garment.covers));
+    for (const [region, mesh] of this.regions) mesh.visible = !covered.has(region);
+
+    const flat = this.worn.some(w => w.piece.flatHair);
+    const name = `haar-${this.look.hair}-${flat}`;
+    if (!this.hair.has(name)) {
+      const mesh = this.bind(buildHair(this.look.hair, flat), this.hairPaper);
+      mesh.name = name;
+      this.hair.set(name, mesh);
+    }
+    for (const [key, mesh] of this.hair) mesh.visible = key === name;
   }
 
   /** Blends into a move. `restart` starts it again if it is already running. */
@@ -64,6 +144,7 @@ export class Figure {
       this.actions.set(key, next);
     }
     this.current = id;
+    this.show();
     if (next === this.action && !restart) return;
     const before = this.action;
     this.action = next;
@@ -78,10 +159,29 @@ export class Figure {
     this.play(id);
     this.action!.time = t;
     this.mixer.update(0);
-    this.group.updateMatrixWorld(true);
+    this.velocity.set(0, 0, 0);
+    this.settle(5);
   }
 
   update(dt: number) {
     this.mixer.update(dt);
+    this.settle(dt);
+  }
+
+  /** What follows from the move: the skirt and the item in her hand. */
+  private settle(dt: number) {
+    const { huefte, griff, handL } = this.bone;
+    this.group.updateMatrixWorld(true);
+    // hand items stay upright, whatever the arm does
+    this.group.getWorldQuaternion(TURN);
+    griff.quaternion.copy(handL.getWorldQuaternion(HAND).invert().multiply(TURN).multiply(TILT));
+    if (this.skirt) {
+      const v = this.velocity.clone().applyQuaternion(huefte.getWorldQuaternion(HAND).invert());
+      this.skirt.solver.solve(legPoints(this.bone), v, dt).forEach((angle, i) => {
+        const a = (i / 8) * 2 * Math.PI;
+        AXIS.set(-Math.cos(a), 0, Math.sin(a)); // turning around it lifts the cloth outwards
+        this.bone[`rock${i}` as BoneName].quaternion.setFromAxisAngle(AXIS, angle - this.skirt!.shape.rest);
+      });
+    }
   }
 }

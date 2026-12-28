@@ -5,8 +5,13 @@ export const BONES = [
   'armL', 'unterarmL', 'handL', 'armR', 'unterarmR', 'handR',
   'beinL', 'schienL', 'fussL', 'beinR', 'schienR', 'fussR',
   'rock0', 'rock1', 'rock2', 'rock3', 'rock4', 'rock5', 'rock6', 'rock7',
+  'griff', // holds the item in her left hand
 ] as const;
 export type BoneName = typeof BONES[number];
+
+export type Side = 'L' | 'R';
+export const SIDES: Side[] = ['L', 'R'];
+export const sign = (side: Side) => (side === 'L' ? 1 : -1);
 
 type Point = [number, number, number];
 export const WAIST = { y: 0.98, r: 0.1 };
@@ -24,11 +29,13 @@ export const JOINTS: Record<BoneName, Point> = {
   beinR: [-0.08, 0.9, 0], schienR: [-0.08, 0.49, 0], fussR: [-0.08, 0.09, 0],
   rock0: skirtJoint(0), rock1: skirtJoint(1), rock2: skirtJoint(2), rock3: skirtJoint(3),
   rock4: skirtJoint(4), rock5: skirtJoint(5), rock6: skirtJoint(6), rock7: skirtJoint(7),
+  griff: [0.67, 1.275, 0.01],
 };
 
 function parentOf(name: BoneName): BoneName | undefined {
   if (name === 'huefte') return undefined;
   if (name.startsWith('rock')) return 'huefte';
+  if (name === 'griff') return 'handL';
   const side = name.slice(-1);
   const chain: Partial<Record<BoneName, BoneName>> = {
     bauch: 'huefte', brust: 'bauch', hals: 'brust', kopf: 'hals',

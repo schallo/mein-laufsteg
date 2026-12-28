@@ -13,7 +13,7 @@ const w = (points: 0 | 1 | 2, place: Place, color: string, kind?: ExtraKind): Wo
   color,
   piece: {
     id: `${place}-${kind}-${points}`, name: 'Test', place, kind, color,
-    typical: points === 2 ? 'prinzessin' : undefined, fits: points === 1 ? ['prinzessin'] : [],
+    typical: points === 2 ? 'prinzessin' : undefined, fits: points === 1 ? ['prinzessin'] : [], shape: { form: 'helm' },
   },
 });
 const spec = (c: string) => [w(2, 'kleid', c), w(2, 'kopf', c), w(1, 'schuhe', c), w(1, 'extra', c, 'hals')];

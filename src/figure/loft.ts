@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, type Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Uint16BufferAttribute, type Vector3 } from 'three';
 import { BONES, type BoneName } from './skeleton';
 
 export type Weights = [BoneName, number][];
@@ -76,4 +76,30 @@ export function rigid(source: BufferGeometry, bone: BoneName): BufferGeometry {
     pushSkin([[bone, 1]], index, weight);
   }
   return geometry(position, index, weight, source.index ? [...source.index.array] : [...Array(p.count).keys()]);
+}
+
+/** A tube along a curve, for locks of hair, straps and ribbons. `flat` squeezes it. */
+export function tube(points: Vector3[], radius: (v: number) => number, bones: (p: Vector3) => Weights, { around = 5, along = 6, flat = 1 } = {}): BufferGeometry {
+  const curve = new CatmullRomCurve3(points);
+  const { normals, binormals } = curve.computeFrenetFrames(along, false);
+  const position: number[] = [];
+  const index: number[] = [];
+  const weight: number[] = [];
+  const triangles: number[] = [];
+  for (let j = 0; j <= along; j++) {
+    const centre = curve.getPointAt(j / along);
+    const w = bones(centre);
+    const r = radius(j / along);
+    for (let i = 0; i < around; i++) {
+      const a = (i / around) * 2 * Math.PI;
+      const p = centre.clone().addScaledVector(normals[j], Math.cos(a) * r).addScaledVector(binormals[j], Math.sin(a) * r * flat);
+      position.push(p.x, p.y, p.z);
+      pushSkin(w, index, weight);
+      if (j < along) {
+        const [k, l] = [j * around + i, j * around + ((i + 1) % around)];
+        triangles.push(k, k + around, l, l, k + around, l + around);
+      }
+    }
+  }
+  return geometry(position, index, weight, triangles);
 }
