@@ -82,3 +82,27 @@ test('shows what is missing', async ({ page }) => {
   await expect(page.getByText('Noch 3 Sterne', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Macarena kaufen' })).toHaveCount(0);
 });
+
+async function reachCatwalk(page: Page) {
+  await page.keyboard.down('ArrowDown');
+  await walk(page, 'ArrowRight', 'Zum Laufsteg');
+  await page.keyboard.up('ArrowDown');
+  await press(page, 'Zum Laufsteg');
+}
+
+test('performs on the catwalk', async ({ page }) => {
+  await enterRoom(page);
+  await reachCatwalk(page);
+  await press(page, 'Tänze');
+  await expect(page.getByText('Dein letzter Tanz zählt!')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Macarena' })).toHaveCount(0);
+  await press(page, 'Floss');
+  await press(page, 'Posen');
+  await press(page, 'Siegerpose');
+  await press(page, 'Musik aus');
+  await expect(page.getByRole('button', { name: 'Musik an', exact: true })).toBeVisible();
+  await enterRoom(page);
+  await reachCatwalk(page);
+  await expect(page.getByRole('button', { name: 'Musik an', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zur Bewertung', exact: true })).toBeVisible();
+});
