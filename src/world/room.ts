@@ -1,8 +1,8 @@
-import { Box3, BoxGeometry, Color, CylinderGeometry, Group, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
 import { Builder, dice, sign } from './build';
 import { Rig, type PlaceView, type Shot } from './camera';
 import { addLights } from './lights';
-import { STATIONS, type StationId } from './stations';
+import { AREA, STATIONS, type StationId } from './stations';
 import type { Walker } from './walker';
 
 const WALL = '#cfc3b8';
@@ -12,9 +12,14 @@ const DARK = '#7b6a60';
 const GLASS = '#dfe9ea';
 /** walls: high enough to fill a phone held upright */
 const HIGH = 5;
+/** distance of the side walls and of the back wall from the middle */
+const [SIDE, BACK] = [3.8, 5];
+/** The furniture along the sides is described for a wall at 2.3. */
+const OUT = SIDE - 2.3;
+const atSide = (s: { x: number }) => Math.abs(s.x) === AREA.maxX;
 
 /** heights of the signs that do not hang above a closet */
-const SIGN: Partial<Record<StationId, number>> = { schuhe: 1.55, schminktisch: 2.0, accessoires: 2.12, tanzecke: 2.25 };
+const SIGN: Partial<Record<StationId, number>> = { schuhe: 2.1, schminktisch: 2.0, accessoires: 2.12, tanzecke: 2.25 };
 
 const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
 
@@ -35,37 +40,40 @@ export class Room implements PlaceView {
     const shell = new Builder();
     const rnd = dice(7);
     const paperShade = () => (rnd() - 0.5) * 0.035;
-    shell.add(new PlaneGeometry(4.6, 14, 6, 18).rotateX(-Math.PI / 2), '#e3d6c6', [0, 0, 3.9], 0, paperShade);
-    shell.add(new PlaneGeometry(4.6, HIGH, 8, 6), WALL, [0, HIGH / 2, -3.1], 0, paperShade);
-    for (const k of [-1, 1]) shell.add(new PlaneGeometry(14, HIGH, 18, 6), WALL, [k * 2.3, HIGH / 2, 3.9], (-k * Math.PI) / 2, paperShade);
-    shell.add(new CylinderGeometry(1.0, 1.0, 0.012, 14), '#efe6da', [0, 0.006, 0]);
+    shell.add(new PlaneGeometry(2 * SIDE, 18, 9, 22).rotateX(-Math.PI / 2), '#e3d6c6', [0, 0, 9 - BACK], 0, paperShade);
+    shell.add(new PlaneGeometry(2 * SIDE, HIGH, 12, 6), WALL, [0, HIGH / 2, -BACK], 0, paperShade);
+    for (const k of [-1, 1]) shell.add(new PlaneGeometry(18, HIGH, 22, 6), WALL, [k * SIDE, HIGH / 2, 9 - BACK], (-k * Math.PI) / 2, paperShade);
+    shell.add(new CylinderGeometry(2.0, 2.0, 0.012, 18), WOOD, [0, 0.006, 0]).add(new CylinderGeometry(1.86, 1.86, 0.016, 18), '#efe6da', [0, 0.008, 0]);
 
     this.scene.add(shell.build(false));
 
     const b = new Builder();
     for (const id of ['kleider', 'oberteile', 'hosen'] as const) this.closet(b, id);
-    this.dressingTable(b);
-    this.accessories(b);
-    this.danceCorner(b);
-    this.shoeRack(b);
-    this.door(b);
+    // the pieces below stand where the first, smaller room had them
+    const z = (id: StationId) => STATIONS.find(s => s.id === id)!.z;
+    this.dressingTable(b.shift(-OUT, z('schminktisch') + 1.4));
+    this.accessories(b.shift(-OUT, z('accessoires')));
+    this.danceCorner(b.shift(-OUT, z('tanzecke') - 1.4));
+    this.shoeRack(b.shift(OUT, z('schuhe') + 1));
+    this.door(b.shift(OUT, z('tuer') - 1));
+    for (const k of [-1, 1]) this.plant(b.shift(k * (SIDE - 0.45), 0.45 - BACK));
     this.scene.add(b.build());
 
     for (const s of STATIONS) {
       const label = sign(s.name);
-      const atSide = Math.abs(s.x) === 1.7;
-      label.position.set(s.x, SIGN[s.id] ?? 2.3, s.z + (atSide ? 0 : -0.2));
-      this.signs.push({ label, atSide });
+      label.position.set(s.x, SIGN[s.id] ?? 2.36, s.z + (atSide(s) ? 0 : -0.2));
+      if (!atSide(s)) label.scale.multiplyScalar(1.35); // read from across the room
+      this.signs.push({ label, atSide: atSide(s) });
       this.scene.add(label);
-      const into = Math.abs(s.x) === 1.7 ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
+      const into = atSide(s) ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
       const centre = new Vector3(s.x, 1.15, s.z).add(into);
-      this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(Math.abs(s.x) === 1.7 ? [0.6, 2.5, 1.0] : [1.1, 2.5, 0.6]) as [number, number, number])));
+      this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(atSide(s) ? [0.6, 2.5, 1.0] : [1.1, 2.5, 0.6]) as [number, number, number])));
     }
   }
 
   private closet(b: Builder, id: 'kleider' | 'oberteile' | 'hosen') {
-    const { x } = STATIONS.find(s => s.id === id)!;
-    const z = -2.85;
+    const s = STATIONS.find(s => s.id === id)!;
+    const [x, z] = [s.x, s.z - 0.45];
     b.add(box(1.06, 2.1, 0.03), DARK, [x, 1.05, z - 0.2]);
     for (const k of [-1, 1]) b.add(box(0.04, 2.1, 0.44), WOOD, [x + k * 0.53, 1.05, z]);
     b.add(box(1.14, 0.07, 0.5), WOOD, [x, 2.12, z]).add(box(1.06, 0.12, 0.44), WOOD, [x, 0.06, z]);
@@ -86,6 +94,11 @@ export class Room implements PlaceView {
       return hinge;
     });
     this.doors.set(id, doors);
+  }
+
+  private plant(b: Builder) {
+    b.add(new CylinderGeometry(0.17, 0.12, 0.34, 8), DARK, [0, 0.17, 0]).add(new CylinderGeometry(0.02, 0.03, 0.6, 5), WOOD, [0, 0.6, 0]);
+    for (const [x, y, z, r] of [[0, 1.2, 0, 0.27], [0.17, 0.95, 0.08, 0.19], [-0.17, 1.0, 0.06, 0.2], [0.03, 1.5, -0.03, 0.18]]) b.add(new IcosahedronGeometry(r, 0), '#8f9d84', [x, y, z]);
   }
 
   private dressingTable(b: Builder) {
@@ -159,11 +172,11 @@ export class Room implements PlaceView {
     });
     const { x, z } = this.walker;
     // along the sides only the signs next to her, otherwise they cover each other
-    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 0.72);
+    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 1.1);
     this.sun.position.set(x + 2.4, 3.6, z + 3.2);
     this.sun.target.position.set(x, 0.6, z);
     // stop before the walls, so the picture shows the room and not what is behind them
-    const side = this.rig.camera.aspect < 1 ? 1.3 : 0.9;
-    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.12, z, height: 2.7, width: 1.9 }, dt);
+    const side = SIDE - (this.rig.camera.aspect < 1 ? 1.1 : 1.9);
+    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.2, z, height: 3.3, width: 2.1 }, dt);
   }
 }

@@ -163,3 +163,10 @@ test('greets her by the name she typed', async ({ page }) => {
   await press(page, 'Start');
   await expect(page.getByText('Dein Thema', { exact: true })).toBeVisible();
 });
+
+test('walks with W, A, S and D as well', async ({ page }) => {
+  for (const [keys, goal] of [[['s', 'd'], 'Zum Laufsteg'], [['w'], 'Öffnen'], [['A'], 'Öffnen']] as const) {
+    await enterRoom(page);
+    await walk(page, [...keys], goal);
+  }
+});

@@ -7,9 +7,16 @@ const COLORED = new MeshLambertMaterial({ vertexColors: true, flatShading: true,
 /** Collects still parts of many colours and draws them all at once. */
 export class Builder {
   private parts: BufferGeometry[] = [];
+  private origin = [0, 0];
+
+  /** Everything added from here on is moved by this much. */
+  shift(x: number, z: number): this {
+    this.origin = [x, z];
+    return this;
+  }
 
   add(geometry: BufferGeometry, color: Hex, at: [number, number, number] = [0, 0, 0], turnY = 0, shade?: (i: number) => number): this {
-    const g = (geometry.index ? geometry.toNonIndexed() : geometry).rotateY(turnY).translate(...at);
+    const g = (geometry.index ? geometry.toNonIndexed() : geometry).rotateY(turnY).translate(at[0] + this.origin[0], at[1], at[2] + this.origin[1]);
     g.deleteAttribute('uv');
     const colors: number[] = [];
     for (let i = 0; i < g.attributes.position.count; i++) {
