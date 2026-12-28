@@ -89,3 +89,12 @@ legend { padding: 0 0 6px; font-weight: 700; }
   .dialog { inset: 0 0 0 auto; width: min(440px, 46%); padding-top: var(--top); }
   .offen .thema { left: calc((100% - min(440px, 46%)) / 2); }
 }
+.dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.guthaben { font-weight: 700; padding: 4px 14px; border-radius: 16px; background: var(--gold); }
+.taenze { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.taenze li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; min-height: 52px; }
+.taenze button { background: #f1e2cf; }
+.taenze .tanz { text-align: left; }
+.taenze .tanz[aria-pressed=true] { background: #ffe3ec; border-color: var(--pink); }
+.fehlt { font-weight: 700; }
+.frage { font-size: 1.2em; font-weight: 700; padding: 20px 0; text-align: center; }

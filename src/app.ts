@@ -7,6 +7,7 @@ import { Savings } from './logic/savings';
 import { button, h } from './ui/dom';
 import { Controls } from './ui/controls';
 import { openStation } from './ui/station';
+import { openTanzecke } from './ui/tanzecke';
 import type { PlaceView, Shot } from './world/camera';
 import { createRenderer } from './world/lights';
 import { Room } from './world/room';
@@ -124,7 +125,6 @@ export class App {
     const s = nearest(this.walker.x, this.walker.z);
     if (this.screen !== 'umkleide' || this.station || !s) return;
     if (s.id === 'tuer') return void this.go('laufsteg');
-    if (s.id === 'tanzecke') return;
     // a step away from the furniture, looking at the player
     this.station = { x: Math.max(-1.3, Math.min(1.3, s.x)), z: Math.max(-1.85, s.z), facing: 0 };
     this.walker.target = undefined;
@@ -134,7 +134,7 @@ export class App {
     this.room.setOpen(s.id);
     this.act.hidden = true;
     this.root.classList.add('offen');
-    this.dialog = openStation(s.id, this);
+    this.dialog = s.id === 'tanzecke' ? openTanzecke(this) : openStation(s.id, this);
     this.ui.append(this.dialog);
     this.dialog.querySelector('h2')?.focus({ preventScroll: true });
   }
@@ -146,6 +146,7 @@ export class App {
     this.root.classList.remove('offen');
     this.room.setOpen();
     this.room.shot = undefined;
+    this.figure.play('stehen'); // ends a dance she was watching
     this.controls.show(true);
     this.act.hidden = false;
     this.act.focus({ preventScroll: true });

@@ -44,3 +44,43 @@ test('dresses the figure', async ({ page }) => {
   await press(page, 'Öffnen');
   await expect(shirt).toHaveAttribute('aria-pressed', 'true');
 });
+
+async function openTanzecke(page: Page, stars: number) {
+  await page.addInitScript(n => {
+    if (!localStorage.getItem('mein-laufsteg:v1')) localStorage.setItem('mein-laufsteg:v1', JSON.stringify({ stars: n, bought: [], music: true }));
+  }, stars);
+  await enterRoom(page);
+  await reachTanzecke(page);
+}
+
+async function reachTanzecke(page: Page) {
+  await page.keyboard.down('ArrowDown');
+  await walk(page, 'ArrowLeft', 'Öffnen');
+  await page.keyboard.up('ArrowDown');
+  await press(page, 'Öffnen');
+}
+
+test('buys Macarena once', async ({ page }) => {
+  await openTanzecke(page, 6);
+  const macarena = page.getByRole('listitem').filter({ hasText: 'Macarena' });
+  await expect(page.getByText('6 Sterne', { exact: true })).toBeVisible();
+  await expect(macarena).toContainText('5 Sterne');
+  await macarena.getByRole('button', { name: 'Macarena kaufen' }).click();
+  await expect(page.getByText('Macarena für 5 Sterne kaufen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Ja, kaufen' }).dblclick();
+  await expect(page.getByText('1 Stern', { exact: true })).toBeVisible();
+  await expect(macarena).toContainText('Gehört dir');
+
+  await page.reload();
+  await press(page, 'Start');
+  await press(page, "Los geht's!");
+  await reachTanzecke(page);
+  await expect(page.getByText('1 Stern', { exact: true })).toBeVisible();
+  await expect(macarena).toContainText('Gehört dir');
+});
+
+test('shows what is missing', async ({ page }) => {
+  await openTanzecke(page, 2);
+  await expect(page.getByText('Noch 3 Sterne', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Macarena kaufen' })).toHaveCount(0);
+});
