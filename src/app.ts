@@ -6,10 +6,11 @@ import { nextTheme, type Round } from './logic/round';
 import { Savings } from './logic/savings';
 import { button, h } from './ui/dom';
 import { Controls } from './ui/controls';
-import type { PlaceView } from './world/camera';
+import { openStation } from './ui/station';
+import type { PlaceView, Shot } from './world/camera';
 import { createRenderer } from './world/lights';
 import { Room } from './world/room';
-import { AREA, nearest, STATIONS, type StationId } from './world/stations';
+import { AREA, nearest, STATIONS } from './world/stations';
 import { type Area, step, turn, type Walker } from './world/walker';
 
 export type Screen = 'start' | 'thema' | 'umkleide' | 'laufsteg' | 'sterne';
@@ -35,11 +36,12 @@ export class App {
   private area: Area = AREA;
   private screen: Screen = 'start';
   private busy = false;
-  /** the station whose dialog is open; her position and view belong to the dialog then */
-  station?: StationId;
+  /** the open station: where she stands meanwhile and which way she is turned */
+  private station?: { x: number; z: number; facing: number };
+  private dialog?: HTMLElement;
   private act = button('', () => this.useStation());
 
-  constructor(root: HTMLElement) {
+  constructor(private root: HTMLElement) {
     const controls = h('div', { class: 'steuerung' });
     root.append(this.canvas, controls, this.ui, this.curtain);
     this.controls = new Controls(controls);
@@ -121,7 +123,38 @@ export class App {
   private useStation() {
     const s = nearest(this.walker.x, this.walker.z);
     if (this.screen !== 'umkleide' || this.station || !s) return;
-    if (s.id === 'tuer') this.go('laufsteg');
+    if (s.id === 'tuer') return void this.go('laufsteg');
+    if (s.id === 'tanzecke') return;
+    // a step away from the furniture, looking at the player
+    this.station = { x: Math.max(-1.3, Math.min(1.3, s.x)), z: Math.max(-1.85, s.z), facing: 0 };
+    this.walker.target = undefined;
+    Object.assign(this.walker, { y: 0, vy: 0 });
+    this.controls.show(false);
+    this.figure.play('stehen');
+    this.room.setOpen(s.id);
+    this.act.hidden = true;
+    this.root.classList.add('offen');
+    this.dialog = openStation(s.id, this);
+    this.ui.append(this.dialog);
+    this.dialog.querySelector('h2')?.focus({ preventScroll: true });
+  }
+
+  leaveStation() {
+    if (!this.station) return;
+    this.station = undefined;
+    this.dialog?.remove();
+    this.root.classList.remove('offen');
+    this.room.setOpen();
+    this.room.shot = undefined;
+    this.controls.show(true);
+    this.act.hidden = false;
+    this.act.focus({ preventScroll: true });
+  }
+
+  /** What the open station wants to see of her. */
+  aim(view: Pick<Shot, 'y' | 'height' | 'width'>) {
+    // some air above her head for the theme label
+    this.room.shot = { x: this.station!.x, y: view.y + view.height * 0.07, z: this.station!.z, height: view.height * 1.16, width: view.width };
   }
 
   private pointer() {
@@ -132,7 +165,7 @@ export class App {
     });
     this.canvas.addEventListener('pointermove', e => {
       // at a station, dragging turns her around
-      if (down && this.station) this.walker.facing += (e.movementX / this.canvas.clientWidth) * 5;
+      if (down && this.station) this.station.facing += (e.movementX / this.canvas.clientWidth) * 5;
     });
     this.canvas.addEventListener('pointercancel', () => { down = undefined; });
     this.canvas.addEventListener('pointerup', e => {
@@ -160,6 +193,12 @@ export class App {
       } else if (walking) figure.play('gehen');
       else if (figure.current === 'gehen' || figure.current === 'springen') figure.play('stehen');
       if (this.screen === 'umkleide') this.atStation(walking, arrived, dt);
+    }
+    if (this.station) {
+      const k = 1 - Math.exp(-8 * dt);
+      w.x += (this.station.x - w.x) * k;
+      w.z += (this.station.z - w.z) * k;
+      w.facing = turn(w.facing, this.station.facing, k);
     }
     figure.group.position.set(w.x, w.y, w.z);
     figure.group.rotation.y = w.facing;

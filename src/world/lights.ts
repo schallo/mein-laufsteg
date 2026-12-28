@@ -27,8 +27,8 @@ export function addLights(scene: Scene): DirectionalLight {
   return sun;
 }
 
-export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function createRenderer(canvas: HTMLCanvasElement, alpha = false): WebGLRenderer {
+  const renderer = new WebGLRenderer({ canvas, alpha, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   return renderer;

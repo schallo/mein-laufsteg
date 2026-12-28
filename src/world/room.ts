@@ -27,7 +27,7 @@ export class Room implements PlaceView {
   private sun = addLights(this.scene);
   private doors = new Map<StationId, Group[]>();
   private open?: StationId;
-  private sideSigns: Sprite[] = [];
+  private signs: { label: Sprite; atSide: boolean }[] = [];
   private touch = new Map<StationId, Box3>();
 
   constructor(private walker: Walker) {
@@ -55,7 +55,7 @@ export class Room implements PlaceView {
       const label = sign(s.name);
       const atSide = Math.abs(s.x) === 1.7;
       label.position.set(s.x, SIGN[s.id] ?? 2.3, s.z + (atSide ? 0 : -0.2));
-      if (atSide) this.sideSigns.push(label);
+      this.signs.push({ label, atSide });
       this.scene.add(label);
       const into = Math.abs(s.x) === 1.7 ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
       const centre = new Vector3(s.x, 1.15, s.z).add(into);
@@ -159,7 +159,7 @@ export class Room implements PlaceView {
     });
     const { x, z } = this.walker;
     // along the sides only the signs next to her, otherwise they cover each other
-    for (const label of this.sideSigns) label.visible = Math.abs(label.position.z - z) < 0.72;
+    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 0.72);
     this.sun.position.set(x + 2.4, 3.6, z + 3.2);
     this.sun.target.position.set(x, 0.6, z);
     // stop before the walls, so the picture shows the room and not what is behind them
