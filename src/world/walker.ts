@@ -3,7 +3,8 @@ export interface Walker { x: number; z: number; y: number; vy: number; facing: n
 export interface Input { x: number; z: number; jump: boolean }
 export interface Area { minX: number; maxX: number; minZ: number; maxZ: number }
 
-const SPEED = 1.4;
+/** metres per second; the walking move is played to match */
+export const SPEED = 2;
 const JUMP = 3.2;
 const GRAVITY = 9.8;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

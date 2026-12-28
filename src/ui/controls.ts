@@ -1,10 +1,12 @@
 import type { Input } from '../world/walker';
 import { h } from './dom';
 
-const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+/** with shift or caps lock too */
+const nameOf = (e: KeyboardEvent) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 const REACH = 44;
 
-/** Arrow keys and space on a computer, joystick and jump button on a phone. */
+/** Arrow keys or WASD and space on a computer, joystick and jump button on a phone. */
 export class Controls {
   readonly input: Input = { x: 0, z: 0, jump: false };
   private held = new Set<string>();
@@ -35,13 +37,14 @@ export class Controls {
 
     addEventListener('keydown', e => {
       if (!this.active || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!(e.key in KEYS) && e.key !== ' ') return;
+      const key = nameOf(e);
+      if (!(key in KEYS) && key !== ' ') return;
       e.preventDefault(); // no scrolling, and space does not press the focused button
-      this.held.add(e.key);
+      this.held.add(key);
       this.keys();
     });
     addEventListener('keyup', e => {
-      if (!this.held.delete(e.key)) return;
+      if (!this.held.delete(nameOf(e))) return;
       if (e.key === ' ') e.preventDefault();
       this.keys();
     });

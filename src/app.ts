@@ -204,7 +204,7 @@ export class App {
     if (this.screen !== 'umkleide' || this.station || !s) return;
     if (s.id === 'tuer') return void this.go('laufsteg');
     // a step away from the furniture, looking at the player
-    this.station = { x: Math.max(-1.3, Math.min(1.3, s.x)), z: Math.max(-1.85, s.z), facing: 0 };
+    this.station = { x: s.x - 0.5 * Math.sin(s.facing), z: s.z - 0.5 * Math.cos(s.facing), facing: 0 };
     this.walker.target = undefined;
     Object.assign(this.walker, { y: 0, vy: 0 });
     this.controls.show(false);
