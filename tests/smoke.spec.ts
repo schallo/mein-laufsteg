@@ -231,3 +231,37 @@ test('strikes poses with the keys', async ({ page }) => {
   await page.keyboard.press('ArrowDown', { delay: 200 });
   await expect(page.getByRole('button', { name: 'Schulterblick', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('changes face and make-up', async ({ page }) => {
+  await enterRoom(page);
+  const open = page.getByRole('button', { name: 'Öffnen', exact: true });
+  await walk(page, ['ArrowLeft'], 'Öffnen'); // the accessories; the dressing table is further back
+  for (let i = 0; i < 300 && (await open.isVisible()); i++) await page.keyboard.press('ArrowUp', { delay: 30 });
+  await walk(page, ['ArrowUp'], 'Öffnen');
+  await open.click();
+  await expect(page.getByRole('heading', { name: 'Schminktisch' })).toBeVisible();
+  await press(page, 'Afro');
+  await expect(page.getByRole('button', { name: 'Afro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await press(page, 'Gesicht');
+  const cat = page.getByRole('button', { name: 'Katzenaugen', exact: true });
+  await cat.click();
+  await expect(cat).toHaveAttribute('aria-pressed', 'true');
+  await press(page, 'Freches Grinsen');
+  await expect(cat).toHaveAttribute('aria-pressed', 'true'); // one of each kind
+  await press(page, 'Farbe');
+  await page.getByRole('group', { name: 'Augenfarbe' }).getByRole('button', { name: 'Grün', exact: true }).click();
+  await press(page, '‹ Schminktisch');
+
+  await press(page, 'Schminke');
+  const lips = page.getByRole('group', { name: 'Lippenstift' });
+  await lips.getByRole('button', { name: 'Lila', exact: true }).click();
+  await expect(lips.getByRole('button', { name: 'Ohne' })).toHaveAttribute('aria-pressed', 'false');
+  await lips.getByRole('button', { name: 'Ohne' }).click();
+  await expect(lips.getByRole('button', { name: 'Ohne' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(lips.getByRole('button', { name: 'Lila', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await press(page, 'Fertig');
+  await press(page, 'Öffnen');
+  await press(page, 'Gesicht');
+  await expect(cat).toHaveAttribute('aria-pressed', 'true');
+});

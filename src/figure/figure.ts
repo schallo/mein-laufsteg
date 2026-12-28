@@ -1,4 +1,5 @@
 import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, Group, LoopOnce, type Material, Matrix4, MeshLambertMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { FEATURES, type Features } from '../data/face';
 import type { Hex, MoveId, Piece, PieceId } from '../data/types';
 import { colorsOf, type Outfit, wornPieces } from '../logic/outfit';
 import { paper } from '../world/lights';
@@ -9,8 +10,8 @@ import { buildHair, type HairId } from './hair';
 import { clipFrom, MOVES } from './moves';
 import { legPoints, type Skirt, SkirtSolver } from './skirt';
 
-export interface Look { hair: HairId; hairColor: Hex; skin: Hex }
-export const FIRST_LOOK: Look = { hair: 'lange-wellen', hairColor: '#8c3b2a', skin: '#fbc7a4' };
+export interface Look extends Features { hair: HairId; hairColor: Hex; skin: Hex }
+export const FIRST_LOOK: Look = { ...FEATURES, hair: 'lange-wellen', hairColor: '#8c3b2a', skin: '#fbc7a4' };
 
 interface Sewn { piece: Piece; garment: Garment; meshes: { part: string; mesh: SkinnedMesh; material: MeshLambertMaterial }[] }
 
@@ -97,7 +98,8 @@ export class Figure {
     this.look = look;
     this.skin.color.set(look.skin);
     this.hairPaper.color.set(look.hairColor);
-    this.face.paint(look.hairColor);
+    const { hair: _hair, hairColor, skin: _skin, ...features } = look;
+    this.face.paint(features, hairColor);
     this.show();
   }
 
@@ -131,9 +133,10 @@ export class Figure {
     if (this.current === 'peace') this.regions.get('haende')!.visible = false;
 
     const flat = this.worn.some(w => w.piece.flatHair);
-    const name = `haar-${this.look.hair}-${flat}`;
+    const crowned = !flat && this.worn.some(w => w.piece.place === 'kopf');
+    const name = `haar-${this.look.hair}-${flat}${crowned ? '-krone' : ''}`;
     if (!this.hair.has(name)) {
-      const mesh = this.bind(buildHair(this.look.hair, flat), this.hairPaper);
+      const mesh = this.bind(buildHair(this.look.hair, flat, crowned), this.hairPaper);
       mesh.name = name;
       this.hair.set(name, mesh);
     }

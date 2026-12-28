@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { BROWS, EYES, MOUTHS } from '../data/face';
 import { SWATCHES } from '../data/themes';
 import type { Hex, Piece } from '../data/types';
 import { WARDROBE } from '../data/wardrobe';
@@ -7,13 +8,14 @@ import { colorsOf, setColor, type Slot, slotOf, toggle } from '../logic/outfit';
 import type { Shot } from '../world/camera';
 import { STATIONS, type StationId } from '../world/stations';
 import { button, h } from './dom';
-import { hairThumbnail, thumbnail } from './thumbnails';
+import { headThumbnail, thumbnail } from './thumbnails';
 
 type View = Pick<Shot, 'y' | 'height' | 'width'>;
 const BODY: View = { y: 0.93, height: 2.1, width: 1.45 };
 const HEAD: View = { y: 1.56, height: 0.8, width: 0.72 };
+const FACE: View = { y: 1.56, height: 0.52, width: 0.46 };
 
-interface Tab { name: string; view: View; slot?: Slot; what?: 'haare' | 'haut' }
+interface Tab { name: string; view: View; slot?: Slot; what?: 'haare' | 'gesicht' | 'schminke' | 'haut' }
 
 const TABS: Partial<Record<StationId, Tab[]>> = {
   kleider: [{ name: '', view: BODY, slot: 'kleid' }],
@@ -27,13 +29,18 @@ const TABS: Partial<Record<StationId, Tab[]>> = {
     { name: 'In der Hand', view: { y: 1.05, height: 1.7, width: 1.2 }, slot: 'hand' },
     { name: 'Taschen & mehr', view: { y: 0.98, height: 1.1, width: 0.9 }, slot: 'tasche' },
   ],
-  schminktisch: [{ name: 'Haare', view: { y: 1.42, height: 1.0, width: 0.85 }, what: 'haare' }, { name: 'Haut', view: BODY, what: 'haut' }],
+  schminktisch: [{ name: 'Haare', view: { y: 1.42, height: 1.0, width: 0.85 }, what: 'haare' }, { name: 'Gesicht', view: FACE, what: 'gesicht' },
+    { name: 'Schminke', view: FACE, what: 'schminke' }, { name: 'Haut', view: BODY, what: 'haut' }],
 };
 
 const SKIN: { name: string; hex: Hex }[] = [
   { name: 'Sehr hell', hex: '#ffe3d1' }, { name: 'Hell', hex: '#fbc7a4' }, { name: 'Hell und warm', hex: '#f0b48a' }, { name: 'Leicht gebräunt', hex: '#dd9c6e' },
   { name: 'Gebräunt', hex: '#c07f52' }, { name: 'Braun', hex: '#9c6240' }, { name: 'Dunkelbraun', hex: '#74462e' }, { name: 'Sehr dunkel', hex: '#4f2f22' },
 ];
+
+const MAKEUP = [['lipstick', 'Lippenstift'], ['blush', 'Rouge'], ['shadow', 'Lidschatten'], ['lashes', 'Wimpern']] as const;
+/** tabs without pictures, that open on the colours */
+const onlyColors = (tab: Tab) => tab.what === 'haut' || tab.what === 'schminke';
 
 const inSlot = (slot: Slot) => WARDROBE.filter(p => slotOf(p) === slot);
 
@@ -60,36 +67,49 @@ export function openStation(id: StationId, app: App): HTMLElement {
   }, { root: body, rootMargin: '80px' });
   const draw = new WeakMap<Element, () => void>();
 
-  function card(name: string, on: boolean, image: () => Promise<string>, choose: () => void) {
+  /** which picture is chosen right now */
+  let cards: { b: HTMLElement; on: () => boolean }[] = [];
+  const mark = () => { for (const { b, on } of cards) b.setAttribute('aria-pressed', String(on())); };
+
+  function card(name: string, on: () => boolean, image: () => Promise<string>, choose: () => void) {
     const img = h('img', { alt: '', width: 160, height: 160 });
     draw.set(img, () => void image().then(url => { img.src = url; }, () => {}));
     seen.observe(img);
-    const b = h('button', { type: 'button', class: 'bild', aria: { pressed: String(on) } }, img, h('span', {}, name));
+    const b = h('button', { type: 'button', class: 'bild' }, img, h('span', {}, name));
     b.onclick = () => {
       choose();
-      for (const other of body.querySelectorAll('.bild')) other.setAttribute('aria-pressed', String(other === b && isOn(name)));
+      mark();
       buttons();
     };
+    cards.push({ b, on });
     return b;
   }
 
   const wornHere = (): Piece | undefined => WARDROBE.find(p => p.id === app.round.outfit.worn[tab.slot!]);
-  const isOn = (name: string) => (tab.slot ? wornHere()?.name === name : HAIR.find(x => x.id === app.look.hair)?.name === name);
 
   function pictures() {
     if (tab.what === 'haare')
-      return HAIR.map(x => card(x.name, isOn(x.name), () => hairThumbnail(x.id, app.look), () => app.setLook({ ...app.look, hair: x.id })));
-    return inSlot(tab.slot!).map(p => card(p.name, isOn(p.name), () => thumbnail(p, colorsOf(app.round.outfit, p)), () => app.setOutfit(toggle(app.round.outfit, p))));
+      return HAIR.map(({ id, name }) => card(name, () => app.look.hair === id, () => headThumbnail(`haar-${id}`, { ...app.look, hair: id }), () => app.setLook({ ...app.look, hair: id })));
+    if (tab.what === 'gesicht') {
+      const row = (label: string, of: 'eyes' | 'brows' | 'mouth', options: readonly { id: string; name: string }[]) => [h('h3', {}, label), ...options.map(({ id, name }) => {
+        const look = () => ({ ...app.look, [of]: id });
+        return card(name, () => app.look[of] === id, () => headThumbnail(`${of}-${id}`, look(), of === 'mouth' ? 'mund' : 'augen'), () => app.setLook(look()));
+      })];
+      return [...row('Augen', 'eyes', EYES), ...row('Augenbrauen', 'brows', BROWS), ...row('Mund', 'mouth', MOUTHS)];
+    }
+    return inSlot(tab.slot!).map(p => card(p.name, () => wornHere() === p, () => thumbnail(p, colorsOf(app.round.outfit, p)), () => app.setOutfit(toggle(app.round.outfit, p))));
   }
 
-  function colorRow(label: string, options: { name: string; hex: Hex }[], now: Hex, set: (hex: Hex) => void) {
-    const show = (hex: Hex) => {
-      for (const b of row.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.hex === hex));
-      own.value = hex;
+  /** `none`: called for "Ohne", if that is a choice. */
+  function colorRow(label: string, options: { name: string; hex: Hex }[], now: Hex | undefined, set: (hex: Hex) => void, none?: () => void) {
+    const without = none && button('Ohne', () => { none(); show(undefined); }, 'ohne');
+    const show = (hex?: Hex) => {
+      for (const b of row.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-pressed', String(b === without ? !hex : b.dataset.hex === hex));
+      if (hex) own.value = hex;
     };
     const own = h('input', { type: 'color', aria: { label: `${label}: eigene Farbe` } });
     own.oninput = () => { set(own.value); show(own.value); };
-    const row = h('div', { class: options.length > 8 ? 'farben' : 'farben wenige' }, ...options.map(({ name, hex }) => {
+    const row = h('div', { class: options.length > 8 ? 'farben' : 'farben wenige' }, without, ...options.map(({ name, hex }) => {
       const b = h('button', { type: 'button', class: 'farbe', title: name, aria: { label: name } });
       b.style.background = b.dataset.hex = hex;
       b.onclick = () => { set(hex); show(hex); };
@@ -103,6 +123,9 @@ export function openStation(id: StationId, app: App): HTMLElement {
   function colors() {
     const swatches = SWATCHES.map(({ name, hex }) => ({ name, hex }));
     if (tab.what === 'haut') return [colorRow('Haut', SKIN, app.look.skin, skin => app.setLook({ ...app.look, skin }))];
+    if (tab.what === 'schminke') return MAKEUP.map(([layer, name]) =>
+      colorRow(name, swatches, app.look[layer], hex => app.setLook({ ...app.look, [layer]: hex }), () => app.setLook({ ...app.look, [layer]: undefined })));
+    if (tab.what === 'gesicht') return [colorRow('Augenfarbe', swatches, app.look.eyeColor, eyeColor => app.setLook({ ...app.look, eyeColor }))];
     if (tab.what === 'haare') return [colorRow('Haarfarbe', swatches, app.look.hairColor, hairColor => app.setLook({ ...app.look, hairColor }))];
     const piece = wornHere()!;
     const now = colorsOf(app.round.outfit, piece);
@@ -111,7 +134,7 @@ export function openStation(id: StationId, app: App): HTMLElement {
   }
 
   function buttons() {
-    if (tab.what === 'haut') return foot.replaceChildren(button('Fertig', () => app.leaveStation(), 'gross'));
+    if (onlyColors(tab)) return foot.replaceChildren(button('Fertig', () => app.leaveStation(), 'gross'));
     if (coloring) return foot.replaceChildren(button(`‹ ${station.name}`, () => showColors(false)), button('Fertig', () => app.leaveStation(), 'gross'));
     const color = button('Farbe', () => showColors(true), 'gross');
     color.disabled = !!tab.slot && !wornHere();
@@ -126,7 +149,8 @@ export function openStation(id: StationId, app: App): HTMLElement {
 
   function render() {
     seen.disconnect();
-    const choosing = !coloring && tab.what !== 'haut';
+    const choosing = !coloring && !onlyColors(tab);
+    cards = [];
     tabRow.hidden = tabs.length < 2 || coloring;
     tabRow.replaceChildren(...tabs.map(t => {
       const b = button(t.name, () => {
@@ -139,6 +163,7 @@ export function openStation(id: StationId, app: App): HTMLElement {
     }));
     body.className = choosing ? 'inhalt bilder' : 'inhalt';
     body.replaceChildren(...(choosing ? pictures() : colors()));
+    mark();
     body.scrollTop = 0;
     buttons();
     app.aim(tab.view);

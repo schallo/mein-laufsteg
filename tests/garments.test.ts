@@ -2,6 +2,7 @@ import { SkinnedMesh, Vector3 } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { PieceId } from '../src/data/types';
 import { WARDROBE } from '../src/data/wardrobe';
+import { HEAD } from '../src/figure/body';
 import { Figure } from '../src/figure/figure';
 import { buildGarment } from '../src/figure/garments';
 import { buildHair, HAIR } from '../src/figure/hair';
@@ -36,6 +37,33 @@ test.each(HAIR.flatMap(h => [[h.id, false], [h.id, true]] as const))('hair %s (f
   const g = buildHair(id, flat);
   expectValidSkin(g);
   expect(triangles(g)).toBeLessThan(4000);
+});
+
+test('ten hairstyles', () => expect(HAIR.map(h => h.name)).toEqual(
+  ['Lange Wellen', 'Glatt & lang', 'Bob', 'Pixie', 'Pferdeschwanz', 'Zwei Zöpfe', 'Dutt', 'Locken', 'Afro', 'Flechtzopf']));
+
+test.each(HAIR.flatMap(h => [[h.id, false], [h.id, true]] as const))('hair %s (flat: %s) leaves the eyes free', (id, flat) => {
+  const p = buildHair(id, flat).attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const beside = Math.hypot((Math.abs(p.getX(i)) - 0.066) / 0.045, (p.getY(i) - 1.566) / 0.045);
+    const outside = Math.hypot(p.getX(i) / 0.97, (p.getY(i) - HEAD.centre) / 1.06, (p.getZ(i) - 0.01) / 0.95) > HEAD.r;
+    if (outside && p.getZ(i) > 0.12) expect(beside, `point ${i}`).toBeGreaterThan(1);
+  }
+});
+
+test.each(HAIR)('$name fits under hats', ({ id }) => {
+  // above the brow line nothing sticks out further than the flat cap
+  const p = buildHair(id, true).attributes.position;
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) > 1.64) expect(Math.hypot(p.getX(i), p.getY(i) - 1.583, p.getZ(i) - 0.01), `point ${i}`).toBeLessThan(0.205);
+});
+
+// the bun looks out of the crown on purpose
+test.each(HAIR.filter(h => h.id !== 'dutt'))('a crown is not swallowed by $name', ({ id }) => {
+  const p = buildHair(id, false, true).attributes.position;
+  let high = 0;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > 0.09) high = Math.max(high, p.getY(i));
+  expect(high).toBeLessThan(1.83);
 });
 
 test('worn pieces are shown and others are not', () => {

@@ -147,3 +147,6 @@ legend { padding: 0 0 6px; font-weight: 700; }
 .regler [type=range] { width: 100%; height: 44px; margin: 0; touch-action: none; }
 @media (min-aspect-ratio: 1/1) { .offen .tonecke { right: calc(min(440px, 46%) + 14px); } }
 .reihe button[aria-pressed=true] { background: #ffe3ec; border-color: var(--pink); }
+.bilder h3 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 1em; }
+.farben .ohne { grid-column: span 2; min-width: 0; padding: 0; background: #f1e2cf; }
+.farben .ohne[aria-pressed=true] { border-color: var(--pink); background: #ffe3ec; }

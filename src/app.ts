@@ -150,6 +150,7 @@ export class App {
       button("Los geht's!", () => this.go('umkleide'), 'gross'),
       button('Anderes Thema', () => {
         this.round.theme = nextTheme(this.round.theme, Math.random);
+        this.room.setTheme(this.round.theme.id);
         name.textContent = this.round.theme.name;
       })));
   }
@@ -188,6 +189,7 @@ export class App {
   }
 
   private standInRoom() {
+    this.room.setTheme(this.round.theme.id);
     this.moveTo(this.room, AREA);
     Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing: 0, target: undefined });
     this.figure.play('stehen');
