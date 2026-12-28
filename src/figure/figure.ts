@@ -2,7 +2,6 @@ import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, G
 import type { Hex, MoveId, Piece, PieceId } from '../data/types';
 import { colorsOf, type Outfit, wornPieces } from '../logic/outfit';
 import { paper } from '../world/lights';
-import { SPEED } from '../world/walker';
 import { type BoneName, buildBody, buildSkeleton, facePatch, type Region } from './body';
 import { Face } from './face';
 import { buildGarment, FIXED, type Garment } from './garments';
@@ -45,6 +44,8 @@ export class Figure {
   private skirt?: { shape: Skirt; solver: SkirtSolver };
   /** how fast she moves through the world, metres per second; swings the skirt */
   readonly velocity = new Vector3();
+  /** walking speed in this place, metres per second */
+  pace = 1.4;
 
   constructor() {
     const { root, skeleton, bone } = buildSkeleton();
@@ -144,7 +145,7 @@ export class Figure {
       }
       this.actions.set(key, next);
     }
-    next.timeScale = id === 'gehen' ? SPEED / 1.4 : 1; // the move was made for 1.4 m/s
+    next.timeScale = id === 'gehen' ? this.pace / 1.4 : 1; // the move was made for 1.4 m/s
     this.current = id;
     this.show();
     if (next === this.action && !restart) return;

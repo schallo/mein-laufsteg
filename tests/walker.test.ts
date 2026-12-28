@@ -24,13 +24,13 @@ test('stops at the wall', () => {
 test('diagonal is not faster', () => {
   const w = start();
   run(w, { x: 1, z: 1, jump: false }, 1);
-  expect(Math.hypot(w.x, w.z)).toBeCloseTo(2, 1);
+  expect(Math.hypot(w.x, w.z)).toBeCloseTo(ROOM.speed, 1);
 });
 
 test('half a push walks half as fast', () => {
   const w = start();
   run(w, { ...none, x: 0.5 }, 1);
-  expect(w.x).toBeCloseTo(1, 1);
+  expect(w.x).toBeCloseTo(ROOM.speed / 2, 1);
 });
 
 test('walks to a target and arrives once', () => {
@@ -63,10 +63,10 @@ test('a jump lands at 0 and cannot be repeated in the air', () => {
   expect(w.y).toBe(0);
 });
 
-test('a 30 second pause moves her at most 10 cm', () => {
+test('a 30 second pause moves her no further than a twentieth of a second', () => {
   const w = start();
   step(w, { ...none, x: 1 }, 30, ROOM);
-  expect(w.x).toBeLessThanOrEqual(0.1001);
+  expect(w.x).toBeLessThanOrEqual(ROOM.speed * 0.05 + 1e-9);
 });
 
 test('she looks where she walks', () => {
@@ -86,6 +86,6 @@ test('nothing is near in the middle of the room', () => expect(nearest(0, 0)).to
 test('the corner beside the Tanzecke still belongs to it', () => expect(nearest(ROOM.minX, ROOM.maxZ)?.id).toBe('tanzecke'));
 
 test('the room has space to walk around', () => {
-  expect(ROOM.maxX - ROOM.minX).toBeGreaterThanOrEqual(6);
-  expect(ROOM.maxZ - ROOM.minZ).toBeGreaterThanOrEqual(7);
+  expect(ROOM.maxX - ROOM.minX).toBeGreaterThanOrEqual(12);
+  expect(ROOM.maxZ - ROOM.minZ).toBeGreaterThanOrEqual(13);
 });

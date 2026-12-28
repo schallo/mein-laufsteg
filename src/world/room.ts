@@ -11,9 +11,9 @@ const LIGHT_WOOD = '#d9c8b4';
 const DARK = '#7b6a60';
 const GLASS = '#dfe9ea';
 /** walls: high enough to fill a phone held upright */
-const HIGH = 5;
+const HIGH = 8;
 /** distance of the side walls and of the back wall from the middle */
-const [SIDE, BACK] = [3.8, 5];
+const [SIDE, BACK] = [7, 9];
 /** The furniture along the sides is described for a wall at 2.3. */
 const OUT = SIDE - 2.3;
 const atSide = (s: { x: number }) => Math.abs(s.x) === AREA.maxX;
@@ -40,10 +40,10 @@ export class Room implements PlaceView {
     const shell = new Builder();
     const rnd = dice(7);
     const paperShade = () => (rnd() - 0.5) * 0.035;
-    shell.add(new PlaneGeometry(2 * SIDE, 18, 9, 22).rotateX(-Math.PI / 2), '#e3d6c6', [0, 0, 9 - BACK], 0, paperShade);
-    shell.add(new PlaneGeometry(2 * SIDE, HIGH, 12, 6), WALL, [0, HIGH / 2, -BACK], 0, paperShade);
-    for (const k of [-1, 1]) shell.add(new PlaneGeometry(18, HIGH, 22, 6), WALL, [k * SIDE, HIGH / 2, 9 - BACK], (-k * Math.PI) / 2, paperShade);
-    shell.add(new CylinderGeometry(2.0, 2.0, 0.012, 18), WOOD, [0, 0.006, 0]).add(new CylinderGeometry(1.86, 1.86, 0.016, 18), '#efe6da', [0, 0.008, 0]);
+    shell.add(new PlaneGeometry(2 * SIDE, 28, 14, 28).rotateX(-Math.PI / 2), '#e3d6c6', [0, 0, 14 - BACK], 0, paperShade);
+    shell.add(new PlaneGeometry(2 * SIDE, HIGH, 16, 9), WALL, [0, HIGH / 2, -BACK], 0, paperShade);
+    for (const k of [-1, 1]) shell.add(new PlaneGeometry(28, HIGH, 28, 9), WALL, [k * SIDE, HIGH / 2, 14 - BACK], (-k * Math.PI) / 2, paperShade);
+    shell.add(new CylinderGeometry(3.2, 3.2, 0.012, 22), WOOD, [0, 0.006, -1]).add(new CylinderGeometry(3.02, 3.02, 0.016, 22), '#efe6da', [0, 0.008, -1]);
 
     this.scene.add(shell.build(false));
 
@@ -51,49 +51,68 @@ export class Room implements PlaceView {
     for (const id of ['kleider', 'oberteile', 'hosen'] as const) this.closet(b, id);
     // the pieces below stand where the first, smaller room had them
     const z = (id: StationId) => STATIONS.find(s => s.id === id)!.z;
-    this.dressingTable(b.shift(-OUT, z('schminktisch') + 1.4));
-    this.accessories(b.shift(-OUT, z('accessoires')));
+    for (const beside of [-1.15, 0, 1.15]) {
+      this.dressingTable(b.shift(-OUT, z('schminktisch') + 1.4 + beside));
+      this.accessories(b.shift(-OUT, z('accessoires') + beside));
+      this.shoeRack(b.shift(OUT, z('schuhe') + 1 + beside));
+    }
     this.danceCorner(b.shift(-OUT, z('tanzecke') - 1.4));
-    this.shoeRack(b.shift(OUT, z('schuhe') + 1));
     this.door(b.shift(OUT, z('tuer') - 1));
-    for (const k of [-1, 1]) this.plant(b.shift(k * (SIDE - 0.45), 0.45 - BACK));
+    for (const k of [-1, 1]) {
+      this.plant(b.shift(k * (SIDE - 0.45), 0.45 - BACK));
+      this.plant(b.shift(k * 2.1, 0.45 - BACK));
+      for (const z of [-5, -1]) this.lamp(b.shift(k * 2.6, z));
+    }
     this.scene.add(b.build());
 
     for (const s of STATIONS) {
       const label = sign(s.name);
-      label.position.set(s.x, SIGN[s.id] ?? 2.36, s.z + (atSide(s) ? 0 : -0.2));
-      if (!atSide(s)) label.scale.multiplyScalar(1.35); // read from across the room
+      label.position.set(s.x, SIGN[s.id] ?? 2.45, s.z + (atSide(s) ? 0 : -0.2));
+      if (!atSide(s)) label.scale.multiplyScalar(2); // read from across the room
       this.signs.push({ label, atSide: atSide(s) });
       this.scene.add(label);
       const into = atSide(s) ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
       const centre = new Vector3(s.x, 1.15, s.z).add(into);
-      this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(atSide(s) ? [0.6, 2.5, 1.0] : [1.1, 2.5, 0.6]) as [number, number, number])));
+      this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(atSide(s) ? [0.6, 2.5, s.id === 'tuer' || s.id === 'tanzecke' ? 1.2 : 3.4] : [3.5, 2.5, 0.6]) as [number, number, number])));
     }
   }
 
   private closet(b: Builder, id: 'kleider' | 'oberteile' | 'hosen') {
     const s = STATIONS.find(s => s.id === id)!;
-    const [x, z] = [s.x, s.z - 0.45];
+    for (const beside of [-1.16, 1.16]) {
+      this.cabinet(b, s.x + beside, s.z - 0.45);
+      for (const k of [-1, 1]) this.leaf(b, k, s.x + beside + k * 0.53, s.z - 0.23);
+    }
+    this.cabinet(b, s.x, s.z - 0.45);
+    // only the middle one opens
+    this.doors.set(id, [-1, 1].map(k => {
+      const hinge = new Group();
+      hinge.position.set(s.x + k * 0.53, 0, s.z - 0.23);
+      hinge.add(this.leaf(new Builder(), k, 0, 0).build());
+      this.scene.add(hinge);
+      return hinge;
+    }));
+  }
+
+  /** One half of a closet door, hanging at x. */
+  private leaf(b: Builder, k: number, x: number, z: number): Builder {
+    return b.add(box(0.52, 1.94, 0.035), LIGHT_WOOD, [x - k * 0.262, 1.1, z])
+      .add(box(0.38, 0.8, 0.012), WOOD, [x - k * 0.262, 1.56, z + 0.02])
+      .add(box(0.38, 0.72, 0.012), WOOD, [x - k * 0.262, 0.68, z + 0.02])
+      .add(new CylinderGeometry(0.02, 0.02, 0.03, 6).rotateX(Math.PI / 2), DARK, [x - k * 0.47, 1.1, z + 0.03]);
+  }
+
+  private cabinet(b: Builder, x: number, z: number) {
     b.add(box(1.06, 2.1, 0.03), DARK, [x, 1.05, z - 0.2]);
     for (const k of [-1, 1]) b.add(box(0.04, 2.1, 0.44), WOOD, [x + k * 0.53, 1.05, z]);
     b.add(box(1.14, 0.07, 0.5), WOOD, [x, 2.12, z]).add(box(1.06, 0.12, 0.44), WOOD, [x, 0.06, z]);
     b.add(new CylinderGeometry(0.014, 0.014, 1.02, 6).rotateZ(Math.PI / 2), LIGHT_WOOD, [x, 1.85, z]);
     for (let i = 0; i < 6; i++) b.add(new CylinderGeometry(0.004, 0.13, 0.09, 3), LIGHT_WOOD, [x - 0.38 + i * 0.15, 1.77, z], Math.PI / 6);
     b.add(box(1.0, 0.03, 0.4), LIGHT_WOOD, [x, 0.5, z]);
-    const doors = [-1, 1].map(k => {
-      const hinge = new Group();
-      hinge.position.set(x + k * 0.53, 0, z + 0.22);
-      const d = new Builder()
-        .add(box(0.52, 1.94, 0.035), LIGHT_WOOD, [-k * 0.262, 1.1, 0])
-        .add(box(0.38, 0.8, 0.012), WOOD, [-k * 0.262, 1.56, 0.02])
-        .add(box(0.38, 0.72, 0.012), WOOD, [-k * 0.262, 0.68, 0.02])
-        .add(new CylinderGeometry(0.02, 0.02, 0.03, 6).rotateX(Math.PI / 2), DARK, [-k * 0.47, 1.1, 0.03])
-        .build();
-      hinge.add(d);
-      this.scene.add(hinge);
-      return hinge;
-    });
-    this.doors.set(id, doors);
+  }
+
+  private lamp(b: Builder) {
+    b.add(new CylinderGeometry(0.01, 0.01, 5, 4), DARK, [0, 5.6, 0]).add(new IcosahedronGeometry(0.24, 1), '#fff3cf', [0, 3.0, 0]);
   }
 
   private plant(b: Builder) {
@@ -172,11 +191,11 @@ export class Room implements PlaceView {
     });
     const { x, z } = this.walker;
     // along the sides only the signs next to her, otherwise they cover each other
-    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 1.1);
+    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 1.9);
     this.sun.position.set(x + 2.4, 3.6, z + 3.2);
     this.sun.target.position.set(x, 0.6, z);
     // stop before the walls, so the picture shows the room and not what is behind them
-    const side = SIDE - (this.rig.camera.aspect < 1 ? 1.1 : 1.9);
-    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.2, z, height: 3.3, width: 2.1 }, dt);
+    const side = SIDE - (this.rig.camera.aspect < 1 ? 1.4 : 3);
+    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.35, z, height: 4.2, width: 2.6 }, dt);
   }
 }

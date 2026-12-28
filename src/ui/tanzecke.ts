@@ -48,7 +48,7 @@ export function openTanzecke(app: App): HTMLElement {
         h('div', { class: 'fuss' }, button('Lieber nicht', () => ask()), button('Ja, kaufen', () => {
           app.savings.buy(dance);
           ask();
-        }, 'gross')));
+        }, 'gross kaufen')));
     } else {
       body.replaceChildren(h('ul', { class: 'taenze' }, ...DANCES.map(row)));
       foot.replaceChildren(button('Fertig', () => app.leaveStation(), 'gross'));
