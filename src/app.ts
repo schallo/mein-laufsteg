@@ -24,6 +24,8 @@ import { type Area, step, turn, type Walker } from './world/walker';
 
 export type Screen = 'start' | 'thema' | 'umkleide' | 'laufsteg' | 'sterne';
 const FADE = 300;
+/** one for each pose; W, A, S and D walk */
+const POSE_KEYS = [...'1234567890qe'];
 /** metres from one footstep to the next */
 const STEP = 0.63;
 
@@ -54,6 +56,8 @@ export class App {
   /** the open station: where she stands meanwhile and which way she is turned */
   private station?: { x: number; z: number; facing: number };
   private dialog?: HTMLElement;
+  /** the move whose button is marked */
+  private marked: MoveId = '';
   private act = button('', () => this.useStation());
 
   constructor(private root: HTMLElement) {
@@ -306,7 +310,7 @@ export class App {
       if (s) this.walker.target = { x: s.x, z: s.z };
     });
     addEventListener('keydown', e => {
-      const pose = POSES[+e.key - 1];
+      const pose = e.ctrlKey || e.metaKey || e.altKey ? undefined : POSES[POSE_KEYS.indexOf(e.key.toLowerCase())];
       if (pose && this.screen === 'laufsteg' && !this.busy) this.perform(pose);
       if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.useStation();
     });
@@ -345,6 +349,10 @@ export class App {
     figure.group.rotation.y = w.facing;
     if (dt > 0) figure.velocity.set((w.x - x) / dt, (w.y - y) / dt, (w.z - z) / dt);
     figure.update(dt);
+    if (figure.current !== this.marked) {
+      this.marked = figure.current;
+      for (const b of this.ui.querySelectorAll<HTMLElement>('[data-move]')) b.setAttribute('aria-pressed', String(b.dataset.move === this.marked));
+    }
     this.place.update(dt);
     this.sound.clap(this.place !== this.catwalk ? 0 : this.catwalk.thrilled ? 1 : 0.3);
   }

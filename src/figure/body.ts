@@ -81,7 +81,7 @@ export function facePatch(): BufferGeometry {
   return bound;
 }
 
-function hand(side: Side): BufferGeometry {
+function hand(side: Side, peace = false): BufferGeometry {
   const s = sign(side);
   const [x, y] = [JOINTS.handL[0], JOINTS.handL[1]];
   const parts = [place(new IcosahedronGeometry(1, 1), [s * (x + 0.035), y, 0], [0.042, 0.02, 0.036])];
@@ -95,11 +95,17 @@ function hand(side: Side): BufferGeometry {
   };
   for (let i = 0; i < 4; i++) {
     const z = (i - 1.5) * 0.018;
-    finger(v(s * (x + 0.06), y, z), v(s * (x + 0.125 - Math.abs(i - 1.6) * 0.008), y, z * 1.5), 0.0105);
+    // for the peace sign two fingers are spread and the others folded
+    if (peace && i < 2) finger(v(s * (x + 0.055), y - 0.012, z), v(s * (x + 0.06), y - 0.03, z), 0.012);
+    else if (peace) finger(v(s * (x + 0.06), y, z), v(s * (x + 0.145), y, i === 2 ? -0.012 : 0.062), 0.0115);
+    else finger(v(s * (x + 0.06), y, z), v(s * (x + 0.125 - Math.abs(i - 1.6) * 0.008), y, z * 1.5), 0.0105);
   }
-  finger(v(s * (x + 0.02), y, 0.025), v(s * (x + 0.065), y, 0.066), 0.012);
+  if (!peace) finger(v(s * (x + 0.02), y, 0.025), v(s * (x + 0.065), y, 0.066), 0.012);
   return rigid(merge(parts.map(g => { g.deleteAttribute('normal'); g.deleteAttribute('uv'); return g; })), `hand${side}`);
 }
+
+/** Hands with a peace sign on the right. */
+export const peaceHands = () => merge([hand('L'), hand('R', true)]);
 
 export const both = (make: (side: Side) => BufferGeometry) => merge(SIDES.map(make));
 
@@ -125,6 +131,6 @@ export function buildBody(): { region: Region; geometry: BufferGeometry }[] {
       rigid(place(new IcosahedronGeometry(0.054, 1), [sign(side) * 0.165, 1.272, 0]), `arm${side}`), // round shoulder, closes the gap when the arm hangs down
     ])) },
     { region: 'unterarme', geometry: both(side => arm(side, [[0.4, 0.036], [0.45, 0.036], [0.52, 0.033], [0.6, 0.026], [0.65, 0.025]])) },
-    { region: 'haende', geometry: both(hand) },
+    { region: 'haende', geometry: both(s => hand(s)) },
   ];
 }

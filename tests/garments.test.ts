@@ -66,6 +66,17 @@ test('headwear that needs it switches to flat hair and back', () => {
   expect(visible(f, 'haar').map(m => m.name)).toEqual(['haar-lange-wellen-false']);
 });
 
+test('the heart and the peace sign only show in their pose', () => {
+  const f = new Figure();
+  for (const id of ['herz', 'peace']) {
+    expect(visible(f, id)).toHaveLength(0);
+    f.play(id);
+    expect(visible(f, id)).toHaveLength(1);
+    f.play('stehen');
+    expect(visible(f, id)).toHaveLength(0);
+  }
+});
+
 test('changing a colour keeps the geometry', () => {
   const f = new Figure();
   const outfit = wear('krone');

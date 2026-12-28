@@ -15,6 +15,12 @@ Every move is animated from scratch for this game; no files, music or characters
 
 - Floss: made popular by Russell Horning ("Backpack Kid")
 - Macarena: known from the song by Los del Río; choreography by Mia Frye
+- Gangnam Style: known from the song by PSY; choreography by Lee Ju-sun
+- Griddy: Allen Davis
+- Electro Shuffle: after shuffle dancing, from the Melbourne rave scene
+- Orange Justice: known from a 2018 video by the "Orange Shirt Kid"
+- Say So: Haley Sharpe
+- Renegade: Jalaiah Harmon
 - Dab and Running Man: from hip-hop dance culture, no single confirmed creator
 
 ## Library

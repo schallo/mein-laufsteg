@@ -2,9 +2,9 @@ import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, G
 import type { Hex, MoveId, Piece, PieceId } from '../data/types';
 import { colorsOf, type Outfit, wornPieces } from '../logic/outfit';
 import { paper } from '../world/lights';
-import { type BoneName, buildBody, buildSkeleton, facePatch, type Region } from './body';
+import { type BoneName, buildBody, buildSkeleton, facePatch, peaceHands, type Region } from './body';
 import { Face } from './face';
-import { buildGarment, FIXED, type Garment } from './garments';
+import { buildGarment, FIXED, heart, type Garment } from './garments';
 import { buildHair, type HairId } from './hair';
 import { clipFrom, MOVES } from './moves';
 import { legPoints, type Skirt, SkirtSolver } from './skirt';
@@ -29,6 +29,8 @@ export class Figure {
   private skeleton;
   private skin = paper(FIRST_LOOK.skin);
   private regions = new Map<Region, SkinnedMesh>();
+  /** things that belong to one pose, by its id */
+  private props: SkinnedMesh[];
   private face = new Face();
   private mixer = new AnimationMixer(this.group);
   private actions = new Map<string, AnimationAction>();
@@ -55,6 +57,8 @@ export class Figure {
     const plain = paper(PLAIN);
     for (const { region, geometry } of buildBody())
       this.regions.set(region, this.bind(geometry, region === 'top' || region === 'shorts' ? plain : this.skin));
+    this.props = Object.entries({ peace: this.bind(peaceHands(), this.skin), herz: this.bind(heart(), paper('#ff5fa8')) })
+      .map(([id, mesh]) => Object.assign(mesh, { name: id }));
     const face = this.bind(facePatch(), new MeshLambertMaterial({ map: this.face.texture, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
     face.castShadow = false;
     face.renderOrder = 2;
@@ -122,6 +126,9 @@ export class Figure {
     }
     const covered = new Set(this.worn.flatMap(w => w.garment.covers));
     for (const [region, mesh] of this.regions) mesh.visible = !covered.has(region);
+
+    for (const mesh of this.props) mesh.visible = mesh.name === this.current;
+    if (this.current === 'peace') this.regions.get('haende')!.visible = false;
 
     const flat = this.worn.some(w => w.piece.flatHair);
     const name = `haar-${this.look.hair}-${flat}`;

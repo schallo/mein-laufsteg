@@ -1,91 +1,11 @@
 import { AnimationClip, Euler, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import type { MoveId } from '../data/types';
-import { type BoneName, JOINTS, type Side, SIDES, sign, smooth } from './body';
+import { type BoneName, JOINTS, SIDES, sign, smooth } from './body';
+import { DANCE_MOVES } from './dances';
 import { bend, type Limb } from './ik';
-
-type V = [number, number, number];
-
-/** Where hands and feet go. Hands are given as if the chest were in rest pose, feet on the ground plan. Turns in degrees. */
-interface Pose {
-  /** moves the hips, metres */
-  hip?: V;
-  hipTurn?: V;
-  chest?: V;
-  head?: V;
-  /** wrist position and elbow direction */
-  handL: V; handR: V;
-  elbowL?: V; elbowR?: V;
-  palmL?: V; palmR?: V;
-  /** ankle position */
-  footL?: V; footR?: V;
-  /** heel up */
-  toeL?: number; toeR?: number;
-  spin?: number;
-}
-
-export interface Move {
-  id: MoveId;
-  name: string;
-  /** seconds */
-  length: number;
-  loop: boolean;
-  /** needs both hands, so an item in the hand is put away */
-  bothHands: boolean;
-  pose: (t: number) => Pose;
-}
+import { keys, mirror, mix, type Move, type Pose, REST, steps, TAU, type V } from './pose';
 
 export interface Frame { t: number; hip: Vector3; turn: Partial<Record<BoneName, Quaternion>> }
-
-// ---- helpers for writing moves
-const TAU = 2 * Math.PI;
-const mixV = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-const flip = ([x, y, z]: V): V => [-x, y, z];
-const flipTurn = ([x, y, z]: V): V => [x, -y, -z];
-
-const REST: Required<Pose> = {
-  hip: [0, -0.01, 0], hipTurn: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0],
-  handL: [0.27, 0.87, 0.05], handR: [-0.27, 0.87, 0.05],
-  elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1], palmL: [0, 0, 0], palmR: [0, 0, 0],
-  footL: [0.09, 0.09, 0], footR: [-0.09, 0.09, 0], toeL: 0, toeR: 0, spin: 0,
-};
-
-function mix(a: Pose, b: Pose, k: number): Pose {
-  const [p, q] = [{ ...REST, ...a }, { ...REST, ...b }];
-  return Object.fromEntries(Object.keys(REST).map(key => {
-    const [u, w] = [p[key as 'hip'], q[key as 'hip']];
-    return [key, Array.isArray(u) ? mixV(u, w, k) : (u as number) + ((w as unknown as number) - (u as number)) * k];
-  })) as unknown as Pose;
-}
-
-/** The same pose seen in a mirror. */
-function mirror(pose: Pose): Pose {
-  const p = { ...REST, ...pose };
-  return {
-    hip: flip(p.hip), hipTurn: flipTurn(p.hipTurn), chest: flipTurn(p.chest), head: flipTurn(p.head),
-    handL: flip(p.handR), handR: flip(p.handL), elbowL: flip(p.elbowR), elbowR: flip(p.elbowL),
-    palmL: flipTurn(p.palmR), palmR: flipTurn(p.palmL),
-    footL: flip(p.footR), footR: flip(p.footL), toeL: p.toeR, toeR: p.toeL, spin: -p.spin,
-  };
-}
-
-/** Eases through key poses: [time, pose]. */
-const keys = (rows: [number, Pose][]) => (t: number): Pose => {
-  const i = Math.max(1, rows.findIndex(([at]) => at >= t));
-  const [[t0, a], [t1, b]] = [rows[i - 1], rows[i]];
-  return mix(a, b, smooth(t0, t1, t));
-};
-
-/** A value that jumps to a new target at certain beats and is carried there quickly; `via` bows the path around the body. */
-const track = (rows: { at: number; to: V; via?: V }[], quick = 0.32) => (t: number): V => {
-  let i = rows.length - 1;
-  while (i > 0 && rows[i].at > t) i--;
-  if (t < rows[0].at) i = rows.length - 1;
-  const { at, to, via = [0, 0, 0] } = rows[i];
-  const from = rows[(i + rows.length - 1) % rows.length].to;
-  const k = t < rows[0].at ? 1 : smooth(at, at + quick, t);
-  const bow = Math.sin(Math.PI * k);
-  return mixV(from, to, k).map((c, j) => c + via[j] * bow) as V;
-};
 
 // ---- the moves
 /** One foot while walking on the spot: on the ground it slides back, then swings forward. */
@@ -96,13 +16,6 @@ function stride(phase: number, reach: number, lift: number): { z: number; y: num
   return { z: reach * (2 * smooth(0, 1, q) - 1), y: 0.09 + lift * Math.sin(Math.PI * q), toe: 25 * Math.sin(Math.PI * q) };
 }
 
-const DAB: Pose = {
-  hip: [0.03, -0.05, 0], hipTurn: [0, 0, -4], chest: [14, -6, 6], head: [38, -30, 8],
-  handL: [0.52, 1.52, 0.0], elbowL: [0, -1, -0.3],
-  handR: [0.06, 1.47, 0.25], elbowR: [-1, 0.35, 0.5],
-  footL: [0.15, 0.09, 0], footR: [-0.15, 0.09, 0],
-};
-const READY: Pose = { ...REST, handL: [0.27, 1.02, 0.16], handR: [-0.27, 1.02, 0.16], hip: [0, -0.04, 0], footL: [0.13, 0.09, 0], footR: [-0.13, 0.09, 0] };
 const TRIUMPH: Pose = {
   hip: [0, -0.03, 0], chest: [-6, 0, 0], head: [-10, 0, 0],
   handL: [0.4, 1.63, 0.02], handR: [-0.4, 1.63, 0.02], elbowL: [1, 0, -0.4], elbowR: [-1, 0, -0.4],
@@ -116,75 +29,36 @@ const HIPS: Pose = {
 };
 const OPEN: Pose = { chest: [-3, 0, 0], handL: [0.52, 1.12, 0.12], handR: [-0.52, 1.12, 0.12], footR: [-0.08, 0.09, 0.1] };
 
-function floss(t: number): Pose {
-  // four swings; both arms go to one side, one passing in front of her and one behind, the hips go the other way
-  const beat = 0.4;
-  const swing = (side: Side) => {
-    const s = sign(side);
-    const outer = (z: number): V => [s * 0.5, 0.98, z];
-    const across = (z: number): V => [s * -0.13, 0.9, z];
-    const rows = side === 'R'
-      ? [across(0.24), outer(0.1), across(-0.22), outer(-0.1)]
-      : [outer(-0.1), across(-0.22), outer(0.1), across(0.24)];
-    return track(rows.map((to, i) => ({ at: i * beat, to })), beat)(t);
-  };
-  const hips = track([0, 1, 2, 3].map(i => ({ at: i * beat, to: [i % 2 ? 0.075 : -0.075, -0.05, 0] as V })), beat)(t);
-  return {
-    hip: hips, hipTurn: [0, 0, hips[0] * -90], chest: [0, 0, hips[0] * 60],
-    handL: swing('L'), handR: swing('R'), elbowL: [1, 0, -0.3], elbowR: [-1, 0, -0.3],
-    footL: [0.15, 0.09, 0], footR: [-0.15, 0.09, 0],
-  };
-}
-
-function runningMan(t: number): Pose {
-  // each half: the back knee comes up and lands in front while the front foot slides back
-  const half = (t % 0.5) / 0.5;
-  const slide: V = [-0.09, 0.09, 0.22 - 0.44 * smooth(0.45, 1, half)];
-  const up = Math.sin(Math.PI * smooth(0, 1, half));
-  const step: V = [0.09, 0.09 + 0.36 * up, -0.22 + 0.44 * smooth(0, 0.9, half)];
-  const pump = Math.sin(Math.PI * half);
-  const pose: Pose = {
-    hip: [0, -0.07 + 0.03 * up, 0], chest: [10, 0, 0], head: [-6, 0, 0],
-    handL: [0.24, 1.2 - 0.14 * pump, 0.24], handR: [-0.24, 1.2 - 0.14 * pump, 0.24],
-    footL: step, footR: slide, toeL: 20 * up,
-  };
-  return t % 1 < 0.5 ? pose : mirror(pose);
-}
-
-function macarena(t: number): Pose {
-  // R leads, L follows one beat (half a second) later
-  const row = (side: Side) => {
-    const s = sign(side);
-    const own = (x: number, y: number, z: number): V => [s * x, y, z];
-    const first = side === 'R' ? 0 : 0.5;
-    return [
-      { at: first, to: own(0.2, 1.27, 0.45), via: own(0.1, 0, 0.12) },
-      { at: first + 1, to: own(0.2, 1.31, 0.44), via: own(0, -0.05, 0) },
-      { at: first + 2, to: own(-0.13, 1.27, 0.17), via: own(0.06, 0, 0.06) },
-      { at: first + 3, to: own(0.13, 1.5, -0.17), via: own(0.32, 0.1, 0.18) },
-      { at: first + 4, to: own(-0.1, 1.02, 0.17), via: own(0.32, 0, 0.26) },
-      { at: first + 5, to: own(0.19, 0.99, 0.04), via: own(0.16, 0, 0.1) },
-    ];
-  };
-  const palms = (side: Side) => {
-    const first = side === 'R' ? 0 : 0.5;
-    return track([{ at: first, to: [0, 0, 0] }, { at: first + 1, to: [180, 0, 0] }, { at: first + 2, to: [0, 0, 0] }])(t);
-  };
-  const elbow = (side: Side): V => {
-    const first = side === 'R' ? 0 : 0.5;
-    const s = sign(side);
-    return track([
-      { at: first, to: [s * 0.6, -1, 0] }, { at: first + 2, to: [s * 0.5, -1, 0.5] }, { at: first + 3, to: [s, 0.3, 0.1] },
-      { at: first + 4, to: [s * 1, -0.3, 0.3] }, { at: first + 5, to: [s, 0, -0.4] }])(t);
-  };
-  const sway = t < 6 ? 0.02 * Math.sin(TAU * t) : 0.09 * Math.sin((TAU * (t - 6)) / 1) * smooth(7.5, 7.4, t);
-  const hop = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 7.5) / 0.5)));
-  return {
-    hip: [sway, -0.05 + 0.1 * hop, 0], hipTurn: [0, 0, sway * -80], chest: [0, 0, sway * 60],
-    handL: track(row('L'))(t), handR: track(row('R'))(t), elbowL: elbow('L'), elbowR: elbow('R'), palmL: palms('L'), palmR: palms('R'),
-    footL: [0.12, 0.09 + 0.09 * hop, 0], footR: [-0.12, 0.09 + 0.09 * hop, 0], spin: 45 * hop,
-  };
-}
+const BOW: Pose = {
+  hip: [0, -0.03, -0.07], hipTurn: [12, 0, 0], chest: [27, 0, 0], head: [-14, 0, 0],
+  handL: [0.02, 1.08, 0.24], elbowL: [1, 0, 0], handR: [-0.3, 0.98, -0.18], elbowR: [-1, 0, -0.4], footR: [-0.1, 0.09, -0.12],
+};
+const CURTSY: Pose = {
+  hip: [0, -0.17, -0.02], chest: [8, 0, 0], head: [10, 0, 8],
+  handL: [0.42, 0.93, 0.06], handR: [-0.42, 0.93, 0.06], elbowL: [0.6, 0.3, -0.7], elbowR: [-0.6, 0.3, -0.7],
+  footL: [0.07, 0.09, 0.08], footR: [0.03, 0.11, -0.24], toeR: 35,
+};
+const HERO: Pose = {
+  hip: [0, -0.04, 0], chest: [-5, 10, 0], head: [-10, -4, 0],
+  handL: [0.175, 1.005, 0.05], elbowL: [1, 0, -0.35], palmL: [0, 0, 30], handR: [-0.27, 1.73, 0.08], elbowR: [-1, 0, -0.2],
+  footL: [0.2, 0.09, 0.03], footR: [-0.2, 0.09, -0.04],
+};
+const HEART: Pose = {
+  hip: [0, -0.02, 0], hipTurn: [0, 0, -3], head: [0, 0, 8], handL: [0.13, 1.17, 0.31], handR: [-0.13, 1.17, 0.31], elbowL: [1, -0.4, 0], elbowR: [-1, -0.4, 0],
+  palmL: [0, 0, 35], palmR: [0, 0, -35], footR: [-0.12, 0.09, 0.06],
+};
+const PEACE: Pose = {
+  hip: [0.03, -0.02, 0], hipTurn: [0, 0, -4], chest: [0, 0, 4], head: [0, 6, -9],
+  handL: [0.175, 1.005, 0.05], elbowL: [1, 0, -0.35], palmL: [0, 0, 30], handR: [-0.29, 1.42, 0.2], elbowR: [-0.5, -1, 0], palmR: [90, 0, 0],
+  footL: [0.09, 0.09, 0], footR: [-0.2, 0.09, 0.06],
+};
+const LOOK_BACK: Pose = {
+  spin: 148, hip: [0.03, -0.02, 0], hipTurn: [0, 0, -5], chest: [0, 18, 5], head: [0, 72, -4],
+  handL: [0.175, 1.005, 0.05], elbowL: [1, 0, -0.35], palmL: [0, 0, 30], handR: [-0.175, 1.005, 0.05], elbowR: [-1, 0, -0.35], palmR: [0, 0, -30],
+  footL: [0.1, 0.09, 0], footR: [-0.13, 0.09, 0.07],
+};
+const KISS: Pose = { handR: [-0.13, 1.4, 0.26], elbowR: [-1, -0.7, 0.2], head: [2, 0, 0], handL: [0.28, 0.9, 0.06] };
+const BLOW: Pose = { handR: [-0.27, 1.34, 0.45], elbowR: [-0.5, -1, 0], palmR: [-60, 0, 0], head: [-5, -5, -7], chest: [-3, 0, 0], hip: [0, -0.01, -0.02], handL: [0.3, 0.92, 0.04], footR: [-0.13, 0.09, 0.06] };
 
 const list: Move[] = [
   { id: 'stehen', name: 'Stehen', length: 3, loop: true, bothHands: false,
@@ -213,15 +87,28 @@ const list: Move[] = [
   { id: 'siegerpose', name: 'Siegerpose', length: 0.4, loop: false, bothHands: false, pose: () => TRIUMPH },
   { id: 'drehung', name: 'Drehung', length: 1.4, loop: false, bothHands: false,
     pose: t => ({ ...mix(REST, OPEN, smooth(0, 0.35, t)), spin: 360 * smooth(0, 1.2, t) }) },
-  { id: 'dab', name: 'Dab', length: 2, loop: true, bothHands: true, pose: keys([
-    [0, READY], [0.25, DAB], [0.75, DAB], [1, READY], [1.25, mirror(DAB)], [1.75, mirror(DAB)], [2, READY]]) },
-  { id: 'floss', name: 'Floss', length: 1.6, loop: true, bothHands: true, pose: floss },
-  { id: 'running-man', name: 'Running Man', length: 1, loop: true, bothHands: false, pose: runningMan },
-  { id: 'macarena', name: 'Macarena', length: 8, loop: true, bothHands: true, pose: macarena },
+  { id: 'luftkuss', name: 'Luftkuss', length: 2.4, loop: true, bothHands: false, pose: keys([[0, KISS], [0.45, KISS], [0.95, BLOW], [1.9, BLOW], [2.4, KISS]]) },
+  { id: 'herz', name: 'Herz', length: 0.4, loop: false, bothHands: true, pose: () => HEART },
+  { id: 'verbeugung', name: 'Verbeugung', length: 2.2, loop: false, bothHands: true, pose: keys([[0, REST], [0.6, BOW], [1.4, BOW], [2.2, REST]]) },
+  { id: 'knicks', name: 'Knicks', length: 0.5, loop: false, bothHands: true, pose: () => CURTSY },
+  { id: 'superheldin', name: 'Superheldin', length: 0.4, loop: false, bothHands: false, pose: () => HERO },
+  { id: 'peace', name: 'Peace', length: 0.4, loop: false, bothHands: false, pose: () => PEACE },
+  { id: 'tanzschritt', name: 'Tanzschritt', length: 2, loop: true, bothHands: false, pose: t => {
+    const side: Pose = {
+      hip: [0.08, -0.05, 0], hipTurn: [0, 0, -5], chest: [0, 10, 5], head: [0, 0, 5],
+      handL: [0.36, 1.2, 0.2], handR: [-0.24, 1.08, 0.26], elbowL: [0.7, -1, 0], elbowR: [-0.7, -1, 0], footL: [0.2, 0.09, 0], footR: [-0.05, 0.11, 0.02], toeR: 25,
+    };
+    const middle: Pose = { hip: [0, -0.02, 0], handL: [0.28, 1.05, 0.16], handR: [-0.28, 1.05, 0.16], footL: [0.1, 0.09, 0], footR: [-0.1, 0.09, 0] };
+    return steps(0.5, [side, middle, mirror(side), middle])(t);
+  } },
+  { id: 'schulterblick', name: 'Schulterblick', length: 0.6, loop: false, bothHands: true, pose: () => LOOK_BACK },
+  ...DANCE_MOVES,
 ];
 
 export const MOVES: Record<MoveId, Move> = Object.fromEntries(list.map(m => [m.id, m]));
-export const POSES: MoveId[] = ['winken', 'haende-in-die-hueften', 'siegerpose', 'drehung'];
+export const POSES: MoveId[] = [
+  'winken', 'haende-in-die-hueften', 'siegerpose', 'drehung', 'luftkuss', 'herz', 'verbeugung', 'knicks', 'superheldin', 'peace', 'tanzschritt', 'schulterblick',
+];
 
 // ---- from targets to joint angles
 const joint = (name: BoneName) => new Vector3(...JOINTS[name]);

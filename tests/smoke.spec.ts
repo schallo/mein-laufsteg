@@ -219,3 +219,15 @@ test('sets music and sounds on every screen', async ({ page }) => {
   await press(page, 'Ton');
   await expect(music).toBeVisible();
 });
+
+test('strikes poses with the keys', async ({ page }) => {
+  await enterRoom(page);
+  await reachCatwalk(page);
+  await expect(page.getByRole('button', { name: 'Winken', exact: true })).toBeVisible();
+  for (const [key, name] of [['1', 'Winken'], ['0', 'Peace'], ['q', 'Tanzschritt'], ['E', 'Schulterblick']]) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+  await page.keyboard.press('ArrowDown', { delay: 200 });
+  await expect(page.getByRole('button', { name: 'Schulterblick', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});

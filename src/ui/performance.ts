@@ -10,7 +10,12 @@ export function performance(app: App): HTMLElement[] {
   const row = h('div', { class: 'reihe' });
   const dances = DANCES.filter(d => app.savings.owns(d.id));
 
-  const move = (id: MoveId, name: string) => button(name, () => app.perform(id));
+  const move = (id: MoveId, name: string) => {
+    const b = button(name, () => app.perform(id));
+    b.dataset.move = id;
+    b.setAttribute('aria-pressed', String(app.figure.current === id));
+    return b;
+  };
   const tabs = (['Posen', 'Tänze'] as const).map(name => button(name, () => show(name)));
   function show(name: 'Posen' | 'Tänze') {
     for (const t of tabs) t.setAttribute('aria-pressed', String(t.textContent === name));

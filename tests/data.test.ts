@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { DANCES } from '../src/data/dances';
 import { SWATCHES, THEMES } from '../src/data/themes';
+import type { ThemeId } from '../src/data/types';
 import { WARDROBE } from '../src/data/wardrobe';
 
 const groupOf = (hex: string) => SWATCHES.find(s => s.hex === hex)!.group;
@@ -20,5 +21,10 @@ test('extras, and only extras, have a kind', () => WARDROBE.forEach(p => expect(
 
 test('no piece is both typical and fitting for one theme', () => WARDROBE.forEach(p => expect(p.fits).not.toContain(p.typical)));
 
-test('three free dances and Macarena for 5', () =>
-  expect(DANCES.map(d => [d.id, d.price])).toEqual([['dab', 0], ['floss', 0], ['running-man', 0], ['macarena', 5]]));
+test('ten dances: three free, seven to buy', () =>
+  expect(DANCES.map(d => [d.name, d.price])).toEqual([
+    ['Dab', 0], ['Floss', 0], ['Running Man', 0], ['Macarena', 5], ['Gangnam Style', 10], ['Griddy', 10],
+    ['Electro Shuffle', 15], ['Orange Justice', 15], ['Say So', 20], ['Renegade', 25]]));
+
+const ALL: ThemeId[] = ['geheimagent', 'prinzessin', 'saengerin', 'bauarbeiterin', 'mama', 'baby', 'geist', 'popstar', 'oma', 'millionaer'];
+test.each(ALL)('at least two dances fit %s', theme => expect(DANCES.filter(d => d.fits.includes(theme)).length).toBeGreaterThanOrEqual(2));
