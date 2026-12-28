@@ -425,7 +425,7 @@ That code draws one still picture and is not suitable for a phone as it stands. 
 
 - Calm music in the Umkleide, energetic music on the catwalk, with a soft change between them.
 - Effects: footsteps, jump, landing, poses, clapping, putting on clothes, closets opening, the door, stars.
-- Two sliders, "Musik" and "Geräusche", each with an off switch, reachable from every screen. The browser remembers these settings, the star total and the bought dances on the device; nothing else is stored **(call)**.
+- Two sliders, "Musik" and "Geräusche", each with an off switch, reachable from every screen. The browser remembers these settings, the star total, the bought dances and the name she types on the start screen on the device; nothing else is stored **(call)**. The name is optional and never leaves the device.
 - Volume must be controlled through Web Audio, because Safari on iPhone ignores the volume of ordinary audio elements.
 - Sound pauses when the page goes into the background and resumes afterwards.
 - Prefer CC0. Every file is listed in `CREDITS.md` with title, author, source and licence. All files ship with the game.
