@@ -180,8 +180,11 @@ export class Room implements PlaceView {
     return best?.id;
   }
 
-  setOpen(id?: StationId) {
+  /** Opens this station, or closes it. True if closet doors move. */
+  setOpen(id?: StationId): boolean {
+    const moving = this.doors.has((id ?? this.open)!);
     this.open = id;
+    return moving;
   }
 
   update(dt: number) {

@@ -1,11 +1,22 @@
 import { DANCES } from '../data/dances';
 import type { Dance, MoveId } from '../data/types';
 
-export interface Saved { stars: number; bought: MoveId[]; music: boolean; name: string }
+/** level: 0 to 1 */
+export interface Volume { on: boolean; level: number }
+export interface Saved { stars: number; bought: MoveId[]; music: Volume; sounds: Volume; name: string }
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 const KEY = 'mein-laufsteg:v1';
-const FRESH: Saved = { stars: 0, bought: [], music: true, name: '' };
+const FRESH: Saved = { stars: 0, bought: [], music: { on: true, level: 0.7 }, sounds: { on: true, level: 0.7 }, name: '' };
+
+function volume(data: unknown): Volume {
+  if (typeof data === 'boolean') return { ...FRESH.music, on: data }; // saved by the first version
+  const { on, level } = (data ?? {}) as Partial<Volume>;
+  return {
+    on: typeof on === 'boolean' ? on : true,
+    level: typeof level === 'number' && level >= 0 && level <= 1 ? level : FRESH.music.level,
+  };
+}
 
 function parse(raw: string | null): Saved {
   let data: Partial<Saved> | null = null;
@@ -15,7 +26,8 @@ function parse(raw: string | null): Saved {
   return {
     stars: Number.isInteger(data?.stars) && data!.stars! >= 0 ? data!.stars! : FRESH.stars,
     bought: Array.isArray(data?.bought) ? data.bought.filter(id => typeof id === 'string') : [],
-    music: typeof data?.music === 'boolean' ? data.music : FRESH.music,
+    music: volume(data?.music),
+    sounds: volume(data?.sounds),
     name: typeof data?.name === 'string' ? data.name : FRESH.name,
   };
 }
@@ -69,7 +81,7 @@ export class Savings {
     this.save({ ...this.get(), name: name.trim().slice(0, 20).trim() });
   }
 
-  setMusic(on: boolean) {
-    this.save({ ...this.get(), music: on });
+  setVolume(which: 'music' | 'sounds', volume: Volume) {
+    this.save({ ...this.get(), [which]: volume });
   }
 }

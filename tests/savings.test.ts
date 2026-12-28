@@ -13,7 +13,7 @@ beforeEach(() => {
 test.each(['', 'kein json', '[]', 'null', '{"stars":-5,"bought":"x"}', '{"stars":"9"}', '{"stars":1.5}'])(
   'damaged data %j starts fresh', raw => {
     const damaged = new Savings(() => fakeStore(raw));
-    expect(damaged.get()).toEqual({ stars: 0, bought: [], music: true, name: '' });
+    expect(damaged.get()).toEqual({ stars: 0, bought: [], music: { on: true, level: 0.7 }, sounds: { on: true, level: 0.7 }, name: '' });
     expect(damaged.owns('floss')).toBe(true);
   });
 
@@ -55,16 +55,10 @@ test('two tabs share one store', () => {
   expect(b.get()).toMatchObject({ stars: 3, bought: ['macarena'] });
 });
 
-test('the music switch is remembered', () => {
-  const store = fakeStore();
-  new Savings(() => store).setMusic(false);
-  expect(new Savings(() => store).get().music).toBe(false);
-});
-
 test('a bought dance this version does not know is kept', () => {
   const store = fakeStore('{"stars":9,"bought":["renegade"],"music":true}');
   new Savings(() => store).buy(macarena);
-  expect(new Savings(() => store).get()).toEqual({ stars: 4, bought: ['renegade', 'macarena'], music: true, name: '' });
+  expect(new Savings(() => store).get()).toEqual({ stars: 4, bought: ['renegade', 'macarena'], music: { on: true, level: 0.7 }, sounds: { on: true, level: 0.7 }, name: '' });
 });
 
 test('her name is remembered, trimmed and kept short', () => {
@@ -77,4 +71,24 @@ test('her name is remembered, trimmed and kept short', () => {
 
 test('a damaged name is ignored', () => {
   expect(new Savings(() => fakeStore('{"stars":3,"name":7}')).get()).toMatchObject({ stars: 3, name: '' });
+});
+
+test('volumes saved by the first version still count', () => {
+  const old = new Savings(() => fakeStore('{"stars":3,"bought":["macarena"],"music":false}'));
+  expect(old.get().music).toEqual({ on: false, level: 0.7 });
+  expect(old.get().sounds).toEqual({ on: true, level: 0.7 });
+  expect(old.get().stars).toBe(3);
+  expect(old.owns('macarena')).toBe(true);
+});
+
+test.each(['{"on":true,"level":2}', '{"on":true,"level":-1}', '{"on":true,"level":"laut"}', '7', 'null'])('damaged volume %s falls back', raw => {
+  const damaged = new Savings(() => fakeStore(`{"sounds":${raw}}`));
+  expect(damaged.get().sounds).toEqual({ on: true, level: 0.7 });
+});
+
+test('volumes are kept', () => {
+  const store = fakeStore();
+  new Savings(() => store).setVolume('sounds', { on: false, level: 0.2 });
+  expect(new Savings(() => store).get().sounds).toEqual({ on: false, level: 0.2 });
+  expect(new Savings(() => store).get().music).toEqual({ on: true, level: 0.7 });
 });
