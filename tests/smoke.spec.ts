@@ -71,9 +71,7 @@ test('buys Macarena once', async ({ page }) => {
   await expect(page.getByText('1 Stern', { exact: true })).toBeVisible();
   await expect(macarena).toContainText('Gehört dir');
 
-  await page.reload();
-  await press(page, 'Start');
-  await press(page, "Los geht's!");
+  await enterRoom(page); // loads the page again
   await reachTanzecke(page);
   await expect(page.getByText('1 Stern', { exact: true })).toBeVisible();
   await expect(macarena).toContainText('Gehört dir');
