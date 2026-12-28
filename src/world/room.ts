@@ -1,0 +1,169 @@
+import { Box3, BoxGeometry, Color, CylinderGeometry, Group, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
+import { Builder, dice, sign } from './build';
+import { Rig, type PlaceView, type Shot } from './camera';
+import { addLights } from './lights';
+import { STATIONS, type StationId } from './stations';
+import type { Walker } from './walker';
+
+const WALL = '#cfc3b8';
+const WOOD = '#a98f7b';
+const LIGHT_WOOD = '#d9c8b4';
+const DARK = '#7b6a60';
+const GLASS = '#dfe9ea';
+/** walls: high enough to fill a phone held upright */
+const HIGH = 5;
+
+/** heights of the signs that do not hang above a closet */
+const SIGN: Partial<Record<StationId, number>> = { schuhe: 1.55, schminktisch: 2.0, accessoires: 2.12, tanzecke: 2.25 };
+
+const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
+
+/** The dressing room. Neutral colours only: nothing here may hint at a theme. */
+export class Room implements PlaceView {
+  readonly scene = new Scene();
+  readonly rig = new Rig();
+  /** set while she stands at an open station */
+  shot?: Shot;
+  private sun = addLights(this.scene);
+  private doors = new Map<StationId, Group[]>();
+  private open?: StationId;
+  private sideSigns: Sprite[] = [];
+  private touch = new Map<StationId, Box3>();
+
+  constructor(private walker: Walker) {
+    this.scene.background = new Color('#b9aca2');
+    const shell = new Builder();
+    const rnd = dice(7);
+    const paperShade = () => (rnd() - 0.5) * 0.035;
+    shell.add(new PlaneGeometry(4.6, 14, 6, 18).rotateX(-Math.PI / 2), '#e3d6c6', [0, 0, 3.9], 0, paperShade);
+    shell.add(new PlaneGeometry(4.6, HIGH, 8, 6), WALL, [0, HIGH / 2, -3.1], 0, paperShade);
+    for (const k of [-1, 1]) shell.add(new PlaneGeometry(14, HIGH, 18, 6), WALL, [k * 2.3, HIGH / 2, 3.9], (-k * Math.PI) / 2, paperShade);
+    shell.add(new CylinderGeometry(1.0, 1.0, 0.012, 14), '#efe6da', [0, 0.006, 0]);
+
+    this.scene.add(shell.build(false));
+
+    const b = new Builder();
+    for (const id of ['kleider', 'oberteile', 'hosen'] as const) this.closet(b, id);
+    this.dressingTable(b);
+    this.accessories(b);
+    this.danceCorner(b);
+    this.shoeRack(b);
+    this.door(b);
+    this.scene.add(b.build());
+
+    for (const s of STATIONS) {
+      const label = sign(s.name);
+      const atSide = Math.abs(s.x) === 1.7;
+      label.position.set(s.x, SIGN[s.id] ?? 2.3, s.z + (atSide ? 0 : -0.2));
+      if (atSide) this.sideSigns.push(label);
+      this.scene.add(label);
+      const into = Math.abs(s.x) === 1.7 ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
+      const centre = new Vector3(s.x, 1.15, s.z).add(into);
+      this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(Math.abs(s.x) === 1.7 ? [0.6, 2.5, 1.0] : [1.1, 2.5, 0.6]) as [number, number, number])));
+    }
+  }
+
+  private closet(b: Builder, id: 'kleider' | 'oberteile' | 'hosen') {
+    const { x } = STATIONS.find(s => s.id === id)!;
+    const z = -2.85;
+    b.add(box(1.06, 2.1, 0.03), DARK, [x, 1.05, z - 0.2]);
+    for (const k of [-1, 1]) b.add(box(0.04, 2.1, 0.44), WOOD, [x + k * 0.53, 1.05, z]);
+    b.add(box(1.14, 0.07, 0.5), WOOD, [x, 2.12, z]).add(box(1.06, 0.12, 0.44), WOOD, [x, 0.06, z]);
+    b.add(new CylinderGeometry(0.014, 0.014, 1.02, 6).rotateZ(Math.PI / 2), LIGHT_WOOD, [x, 1.85, z]);
+    for (let i = 0; i < 6; i++) b.add(new CylinderGeometry(0.004, 0.13, 0.09, 3), LIGHT_WOOD, [x - 0.38 + i * 0.15, 1.77, z], Math.PI / 6);
+    b.add(box(1.0, 0.03, 0.4), LIGHT_WOOD, [x, 0.5, z]);
+    const doors = [-1, 1].map(k => {
+      const hinge = new Group();
+      hinge.position.set(x + k * 0.53, 0, z + 0.22);
+      const d = new Builder()
+        .add(box(0.52, 1.94, 0.035), LIGHT_WOOD, [-k * 0.262, 1.1, 0])
+        .add(box(0.38, 0.8, 0.012), WOOD, [-k * 0.262, 1.56, 0.02])
+        .add(box(0.38, 0.72, 0.012), WOOD, [-k * 0.262, 0.68, 0.02])
+        .add(new CylinderGeometry(0.02, 0.02, 0.03, 6).rotateX(Math.PI / 2), DARK, [-k * 0.47, 1.1, 0.03])
+        .build();
+      hinge.add(d);
+      this.scene.add(hinge);
+      return hinge;
+    });
+    this.doors.set(id, doors);
+  }
+
+  private dressingTable(b: Builder) {
+    const [x, z] = [-2.08, -1.4];
+    b.add(box(0.4, 0.05, 0.95), LIGHT_WOOD, [x, 0.76, z]).add(box(0.36, 0.16, 0.9), WOOD, [x, 0.66, z]);
+    for (const k of [-1, 1]) for (const j of [-1, 1]) b.add(box(0.045, 0.6, 0.045), DARK, [x + k * 0.15, 0.3, z + j * 0.42]);
+    b.add(new CylinderGeometry(0.4, 0.4, 0.04, 14).rotateZ(Math.PI / 2), WOOD, [-2.26, 1.36, z]);
+    b.add(new CylinderGeometry(0.35, 0.35, 0.05, 14).rotateZ(Math.PI / 2), GLASS, [-2.25, 1.36, z]);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (i / 8);
+      b.add(new CylinderGeometry(0.022, 0.022, 0.05, 6).rotateZ(Math.PI / 2), '#fff3cf', [-2.22, 1.36 + Math.sin(a) * 0.4, z + Math.cos(a) * 0.4]);
+    }
+    for (const [dz, h] of [[-0.3, 0.12], [-0.2, 0.08], [0.28, 0.1], [0.36, 0.06]]) b.add(new CylinderGeometry(0.03, 0.035, h, 7), GLASS, [x - 0.04, 0.785 + h / 2, z + dz]);
+  }
+
+  private accessories(b: Builder) {
+    const [x, z] = [-2.14, 0];
+    for (const k of [-1, 1]) b.add(box(0.3, 1.9, 0.04), WOOD, [x, 0.95, z + k * 0.5]);
+    for (const y of [0.1, 0.55, 1.0, 1.45, 1.9]) b.add(box(0.32, 0.035, 1.04), LIGHT_WOOD, [x, y, z]);
+    for (const [y, dz, w, h] of [[0.1, -0.24, 0.36, 0.26], [0.1, 0.22, 0.34, 0.18], [0.55, 0, 0.5, 0.22], [1.0, -0.26, 0.3, 0.2], [1.0, 0.2, 0.36, 0.28], [1.45, 0.1, 0.42, 0.2]])
+      b.add(new CylinderGeometry(w / 2, w / 2, h, 9), DARK, [x, y + 0.02 + h / 2, z + dz]).add(new CylinderGeometry(w / 2 + 0.012, w / 2 + 0.012, 0.05, 9), WOOD, [x, y + 0.02 + h, z + dz]);
+  }
+
+  private danceCorner(b: Builder) {
+    const [x, z] = [-1.75, 1.4];
+    b.add(new CylinderGeometry(0.5, 0.54, 0.02, 12), WOOD, [x, 0.012, z]).add(new CylinderGeometry(0.42, 0.42, 0.024, 12), LIGHT_WOOD, [x, 0.014, z]);
+    b.add(box(0.03, 2.0, 1.0), WOOD, [-2.27, 1.05, z]).add(box(0.035, 1.9, 0.9), GLASS, [-2.262, 1.05, z]);
+    for (const k of [-1, 1]) {
+      b.add(box(0.22, 0.5, 0.22), DARK, [-2.12, 0.25, z + k * 0.62]);
+      for (const [y, r] of [[0.16, 0.075], [0.37, 0.05]]) b.add(new CylinderGeometry(r, r, 0.02, 9).rotateZ(Math.PI / 2), GLASS, [-2.005, y, z + k * 0.62]);
+    }
+  }
+
+  private shoeRack(b: Builder) {
+    const [x, z] = [2.14, -1.0];
+    for (const k of [-1, 1]) b.add(box(0.3, 1.3, 0.04), WOOD, [x, 0.65, z + k * 0.5]);
+    for (const y of [0.08, 0.38, 0.68, 0.98, 1.28]) b.add(box(0.34, 0.03, 1.04), LIGHT_WOOD, [x, y, z]);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) if ((r + i) % 4 !== 3)
+      b.add(box(0.24, 0.12, 0.26), r % 2 ? WALL : DARK, [x, 0.16 + r * 0.3, z - 0.32 + i * 0.32]).add(box(0.25, 0.03, 0.27), GLASS, [x, 0.225 + r * 0.3, z - 0.32 + i * 0.32]);
+  }
+
+  private door(b: Builder) {
+    const [x, z] = [2.26, 1.0];
+    b.add(box(0.04, 2.05, 1.0), '#5e5257', [x + 0.02, 1.03, z]);
+    for (const k of [-1, 1]) b.add(box(0.1, 2.1, 0.09), LIGHT_WOOD, [x - 0.02, 1.05, z + k * 0.53]);
+    b.add(box(0.12, 0.1, 1.2), LIGHT_WOOD, [x - 0.02, 2.12, z]);
+    // drawn curtain
+    for (const k of [-1, 1]) for (let i = 0; i < 4; i++) b.add(new CylinderGeometry(0.035, 0.05, 2.0, 5), '#efe3d3', [x - 0.03, 1.02, z + k * (0.46 - i * 0.07)]);
+    for (let i = 0; i < 7; i++) b.add(new CylinderGeometry(0.026, 0.026, 0.05, 6).rotateZ(Math.PI / 2), '#fff3cf', [x - 0.09, 2.12, z - 0.51 + i * 0.17]);
+  }
+
+  /** The station a tap hits, if any. */
+  hit(ray: Ray): StationId | undefined {
+    let best: { id: StationId; far: number } | undefined;
+    for (const [id, area] of this.touch) {
+      const p = ray.intersectBox(area, new Vector3());
+      const far = p?.distanceTo(ray.origin);
+      if (far !== undefined && (!best || far < best.far)) best = { id, far };
+    }
+    return best?.id;
+  }
+
+  setOpen(id?: StationId) {
+    this.open = id;
+  }
+
+  update(dt: number) {
+    for (const [id, pair] of this.doors) pair.forEach((hinge, i) => {
+      const goal = this.open === id ? (i ? 1.9 : -1.9) : 0;
+      hinge.rotation.y += (goal - hinge.rotation.y) * (1 - Math.exp(-7 * dt));
+    });
+    const { x, z } = this.walker;
+    // along the sides only the signs next to her, otherwise they cover each other
+    for (const label of this.sideSigns) label.visible = Math.abs(label.position.z - z) < 0.72;
+    this.sun.position.set(x + 2.4, 3.6, z + 3.2);
+    this.sun.target.position.set(x, 0.6, z);
+    // stop before the walls, so the picture shows the room and not what is behind them
+    const side = this.rig.camera.aspect < 1 ? 1.3 : 0.9;
+    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.12, z, height: 2.7, width: 1.9 }, dt);
+  }
+}

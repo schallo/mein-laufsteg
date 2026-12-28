@@ -1,0 +1,179 @@
+import { Raycaster, Vector2, type WebGLRenderer } from 'three';
+import { Figure, FIRST_LOOK, type Look } from './figure/figure';
+import { createPicker } from './logic/comment';
+import { emptyOutfit, type Outfit } from './logic/outfit';
+import { nextTheme, type Round } from './logic/round';
+import { Savings } from './logic/savings';
+import { button, h } from './ui/dom';
+import { Controls } from './ui/controls';
+import type { PlaceView } from './world/camera';
+import { createRenderer } from './world/lights';
+import { Room } from './world/room';
+import { AREA, nearest, STATIONS, type StationId } from './world/stations';
+import { type Area, step, turn, type Walker } from './world/walker';
+
+export type Screen = 'start' | 'thema' | 'umkleide' | 'laufsteg' | 'sterne';
+const FADE = 300;
+
+/** Owns the figure, the round and the screen she is on. */
+export class App {
+  readonly figure = new Figure();
+  readonly savings = new Savings(() => localStorage);
+  readonly pick = createPicker(Math.random);
+  readonly walker: Walker = { x: 0, z: 0, y: 0, vy: 0, facing: 0 };
+  round: Round = { theme: nextTheme(undefined, Math.random), outfit: emptyOutfit() };
+  look: Look = FIRST_LOOK;
+
+  /** the panel of the current screen */
+  readonly ui = h('div', { class: 'ui' });
+  private canvas = h('canvas', { class: 'welt', aria: { label: 'Deine Figur' } });
+  private curtain = h('div', { class: 'blende' });
+  private renderer: WebGLRenderer = createRenderer(this.canvas);
+  readonly controls: Controls;
+  readonly room = new Room(this.walker);
+  private place: PlaceView = this.room;
+  private area: Area = AREA;
+  private screen: Screen = 'start';
+  private busy = false;
+  /** the station whose dialog is open; her position and view belong to the dialog then */
+  station?: StationId;
+  private act = button('', () => this.useStation());
+
+  constructor(root: HTMLElement) {
+    const controls = h('div', { class: 'steuerung' });
+    root.append(this.canvas, controls, this.ui, this.curtain);
+    this.controls = new Controls(controls);
+    this.room.scene.add(this.figure.group);
+    new ResizeObserver(() => this.resize()).observe(this.canvas);
+    this.pointer();
+    this.show('start');
+
+    let before = performance.now();
+    this.renderer.setAnimationLoop(now => {
+      this.update(Math.min(0.05, Math.max(0, now - before) / 1000));
+      before = now;
+      this.renderer.render(this.place.scene, this.place.rig.camera);
+    });
+  }
+
+  private resize() {
+    const { clientWidth: w, clientHeight: height } = this.canvas;
+    if (!w || !height) return;
+    this.renderer.setSize(w, height, false);
+    this.place.rig.resize(w / height);
+    this.renderer.render(this.place.scene, this.place.rig.camera);
+  }
+
+  /** Changes the screen behind a short fade. */
+  async go(screen: Screen) {
+    if (this.busy) return;
+    this.busy = true;
+    this.controls.show(false);
+    this.curtain.classList.add('zu');
+    await new Promise(done => setTimeout(done, FADE));
+    this.show(screen);
+    this.curtain.classList.remove('zu');
+    this.busy = false;
+  }
+
+  private show(screen: Screen) {
+    this.screen = screen;
+    this.ui.replaceChildren();
+    this.ui.dataset.screen = screen;
+    if (screen === 'start') this.ui.append(h('main', { class: 'karte' }, h('h1', {}, 'Mein Laufsteg'), button('Start', () => this.go('thema'), 'gross')));
+    if (screen === 'thema') this.showTheme();
+    if (screen === 'umkleide') this.enterRoom();
+    this.controls.show(screen === 'umkleide' || screen === 'laufsteg');
+    this.ui.querySelector<HTMLElement>('.karte button')?.focus({ preventScroll: true });
+  }
+
+  private showTheme() {
+    const name = h('h1', { aria: { live: 'polite' } }, this.round.theme.name);
+    this.ui.append(h('main', { class: 'karte' },
+      h('p', {}, 'Dein Thema'), name,
+      button("Los geht's!", () => this.go('umkleide'), 'gross'),
+      button('Anderes Thema', () => {
+        this.round.theme = nextTheme(this.round.theme, Math.random);
+        name.textContent = this.round.theme.name;
+      })));
+  }
+
+  private enterRoom() {
+    Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing: 0, target: undefined });
+    this.figure.play('stehen');
+    this.room.rig.cut();
+    this.act.className = 'gross';
+    this.act.hidden = true;
+    this.ui.append(h('p', { class: 'thema' }, this.round.theme.name), h('div', { class: 'unten' }, this.act));
+  }
+
+  setOutfit(outfit: Outfit) {
+    this.round.outfit = outfit;
+    this.figure.wear(outfit);
+  }
+
+  setLook(look: Look) {
+    this.look = look;
+    this.figure.setLook(look);
+  }
+
+  /** Opens the station she stands at, or goes through the door. */
+  private useStation() {
+    const s = nearest(this.walker.x, this.walker.z);
+    if (this.screen !== 'umkleide' || this.station || !s) return;
+    if (s.id === 'tuer') this.go('laufsteg');
+  }
+
+  private pointer() {
+    let down: PointerEvent | undefined;
+    this.canvas.addEventListener('pointerdown', e => {
+      down = e;
+      this.canvas.setPointerCapture(e.pointerId);
+    });
+    this.canvas.addEventListener('pointermove', e => {
+      // at a station, dragging turns her around
+      if (down && this.station) this.walker.facing += (e.movementX / this.canvas.clientWidth) * 5;
+    });
+    this.canvas.addEventListener('pointercancel', () => { down = undefined; });
+    this.canvas.addEventListener('pointerup', e => {
+      const tap = down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 10;
+      down = undefined;
+      if (!tap || this.screen !== 'umkleide' || this.station) return;
+      const r = this.canvas.getBoundingClientRect();
+      const ray = new Raycaster();
+      ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.room.rig.camera);
+      const s = STATIONS.find(s => s.id === this.room.hit(ray.ray));
+      if (s) this.walker.target = { x: s.x, z: s.z };
+    });
+    addEventListener('keydown', e => {
+      if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.useStation();
+    });
+  }
+
+  private update(dt: number) {
+    const { walker: w, figure } = this;
+    const [x, y, z] = [w.x, w.y, w.z];
+    if ((this.screen === 'umkleide' || this.screen === 'laufsteg') && !this.station) {
+      const { walking, arrived } = step(w, this.controls.input, dt, this.area);
+      if (w.y > 0) {
+        if (figure.current !== 'springen') figure.play('springen');
+      } else if (walking) figure.play('gehen');
+      else if (figure.current === 'gehen' || figure.current === 'springen') figure.play('stehen');
+      if (this.screen === 'umkleide') this.atStation(walking, arrived, dt);
+    }
+    figure.group.position.set(w.x, w.y, w.z);
+    figure.group.rotation.y = w.facing;
+    if (dt > 0) figure.velocity.set((w.x - x) / dt, (w.y - y) / dt, (w.z - z) / dt);
+    figure.update(dt);
+    this.place.update(dt);
+  }
+
+  private atStation(walking: boolean, arrived: boolean, dt: number) {
+    const s = nearest(this.walker.x, this.walker.z);
+    if (s && !walking) this.walker.facing = turn(this.walker.facing, s.facing, 6 * dt);
+    const label = !s ? '' : s.id === 'tuer' ? s.name : 'Öffnen';
+    if (this.act.textContent !== label) this.act.textContent = label;
+    this.act.hidden = !s;
+    if (arrived) this.useStation();
+  }
+}
