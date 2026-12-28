@@ -248,8 +248,9 @@ test('strikes poses with the keys', async ({ page }) => {
       done(document.querySelector('[data-move=winken]')!.getAttribute('aria-pressed')))));
   });
   expect(struck).toBe('false');
-  await page.keyboard.press('ArrowDown', { delay: 200 });
+  await page.keyboard.down('ArrowDown'); // until she walks: a slow computer draws only a few pictures per second
   await expect(page.getByRole('button', { name: 'Schulterblick', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.up('ArrowDown');
 });
 
 test('changes face and make-up', async ({ page }) => {
