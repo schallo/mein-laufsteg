@@ -11,7 +11,7 @@ export interface Ring {
   /** may depend on the direction around the ring, 0 = front, towards +x */
   bones: Weights | ((angle: number) => Weights);
   /** stretches the ring by direction, for ruffles and folds */
-  wave?: (angle: number, i: number) => number;
+  wave?: (angle: number, i: number, y: number) => number;
 }
 
 const boneIndex = new Map(BONES.map((b, i) => [b, i]));
@@ -41,7 +41,7 @@ export function loft(rings: Ring[], segments: number, { axis = 'y', open = false
   for (const { at, rx, rz, bones, wave } of rings) {
     for (let i = 0; i < segments; i++) {
       const a = (i / segments) * 2 * Math.PI;
-      const f = wave?.(a, i) ?? 1;
+      const f = wave?.(a, i, at.y) ?? 1;
       const [u, v] = [Math.sin(a) * rx * f, Math.cos(a) * rz * f];
       position.push(...(axis === 'y' ? [at.x + u, at.y, at.z + v] : [at.x, at.y + u, at.z + v]));
       pushSkin(typeof bones === 'function' ? bones(a) : bones, index, weight);

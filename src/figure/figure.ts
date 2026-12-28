@@ -1,4 +1,4 @@
-import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, Group, LoopOnce, type Material, MeshLambertMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { type AnimationAction, AnimationMixer, type Bone, type BufferGeometry, Group, LoopOnce, type Material, Matrix4, MeshLambertMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import type { Hex, MoveId, Piece, PieceId } from '../data/types';
 import { colorsOf, type Outfit, wornPieces } from '../logic/outfit';
 import { paper } from '../world/lights';
@@ -64,18 +64,17 @@ export class Figure {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // she is always in view, and the bounds of a moving skin are costly
     this.group.add(mesh);
-    this.group.updateMatrixWorld(true);
-    mesh.bind(this.skeleton, mesh.matrixWorld);
+    mesh.bind(this.skeleton, new Matrix4()); // sewn around the rest pose, wherever she stands right now
     return mesh;
   }
 
   /** Dresses her. Pieces are sewn once and kept, so a new colour or changing back is instant. */
   wear(outfit: Outfit) {
     this.worn = wornPieces(outfit).map(({ piece }) => this.sew(piece));
-    for (const { piece, meshes } of this.worn) {
+    for (const { piece, meshes, garment } of this.worn) {
       const colors = colorsOf(outfit, piece);
       for (const { part, material } of meshes)
-        material.color.set(part === 'main' ? colors.main : part === 'trim' ? colors.trim! : FIXED);
+        material.color.set(part === 'main' ? colors.main : part === 'trim' ? colors.trim! : garment.fixed ?? FIXED);
     }
     const shape = this.worn.find(w => w.garment.skirt)?.garment.skirt;
     if (shape !== this.skirt?.shape) this.skirt = shape && { shape, solver: new SkirtSolver(shape) };

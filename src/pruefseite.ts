@@ -1,6 +1,7 @@
 import { Color, PerspectiveCamera, Scene } from 'three';
 import { WARDROBE } from './data/wardrobe';
 import { Figure, FIRST_LOOK, type Look } from './figure/figure';
+import { HAIR, type HairId } from './figure/hair';
 import { MOVES } from './figure/moves';
 import { emptyOutfit, setColor, toggle } from './logic/outfit';
 import { addLights, createRenderer } from './world/lights';
@@ -18,6 +19,7 @@ interface View { turn?: number; move?: string; t?: number; wear?: string[]; colo
 
 /** Draws many views into one picture, for checking by eye. */
 function sheet(views: View[], columns: number, tile = [240, 300]) {
+  renderer.setAnimationLoop(null);
   const rows = Math.ceil(views.length / columns);
   renderer.setPixelRatio(1);
   renderer.setSize(columns * tile[0], rows * tile[1]);
@@ -42,3 +44,57 @@ function sheet(views: View[], columns: number, tile = [240, 300]) {
   return canvas.toDataURL('image/png');
 }
 Object.assign(window, { sheet });
+
+// ---- by hand: any piece in any move
+const form = document.querySelector('form')!;
+const field = <T extends HTMLElement>(label: string, el: T) => {
+  const l = document.createElement('label');
+  l.append(label, el);
+  form.append(l);
+  return el;
+};
+const list = (label: string, options: [string, string][]) => {
+  const s = document.createElement('select');
+  for (const [value, text] of options) s.add(new Option(text, value));
+  return field(label, s);
+};
+const pieces: [string, string][] = [['', '–'], ...WARDROBE.map((p): [string, string] => [p.id, p.name])];
+const chosen = [1, 2, 3, 4].map(n => list(`Teil ${n}`, pieces));
+const color = field('Farbe von Teil 1', Object.assign(document.createElement('input'), { type: 'color', value: '#e8437f' }));
+const hair = list('Haare', HAIR.map((h): [string, string] => [h.id, h.name]));
+const move = list('Bewegung', Object.values(MOVES).map((m): [string, string] => [m.id, m.name]));
+const time = field('Anhalten bei', Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '1', step: '0.01', value: '0' }));
+const hold = field('Angehalten', Object.assign(document.createElement('input'), { type: 'checkbox' }));
+const readout = field('', document.createElement('output'));
+
+function dress() {
+  let outfit = chosen.map(s => s.value).filter(Boolean).reduce((o, id) => toggle(o, WARDROBE.find(p => p.id === id)!), emptyOutfit());
+  if (chosen[0].value) outfit = setColor(outfit, chosen[0].value, 'main', color.value);
+  figure.wear(outfit);
+  figure.setLook({ ...FIRST_LOOK, hair: hair.value as HairId });
+  figure.play(move.value, true);
+}
+form.addEventListener('input', dress);
+canvas.addEventListener('pointermove', e => { if (e.buttons) figure.group.rotation.y += e.movementX / 100; });
+
+let before = performance.now();
+let [frames, since] = [0, before];
+renderer.setAnimationLoop(now => {
+  if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio()) || canvas.height !== Math.floor(canvas.clientHeight * renderer.getPixelRatio())) {
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    camera.aspect = canvas.clientWidth / canvas.clientHeight;
+    camera.position.set(0, 1.1, 5);
+    camera.lookAt(0, 0.92, 0);
+    camera.updateProjectionMatrix();
+  }
+  if (hold.checked) figure.freeze(move.value, +time.value * MOVES[move.value].length);
+  else figure.update(Math.min(0.05, (now - before) / 1000));
+  before = now;
+  renderer.render(scene, camera);
+  frames++;
+  if (now - since > 500) {
+    const { calls, triangles } = renderer.info.render;
+    readout.value = `${Math.round((frames * 1000) / (now - since))} Bilder/s, ${calls} Aufrufe, ${triangles} Dreiecke`;
+    [frames, since] = [0, now];
+  }
+});
