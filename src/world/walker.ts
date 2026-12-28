@@ -1,10 +1,9 @@
 export interface Walker { x: number; z: number; y: number; vy: number; facing: number; target?: { x: number; z: number } }
 /** x to the right, z towards the viewer, both from -1 to 1 */
 export interface Input { x: number; z: number; jump: boolean }
-export interface Area { minX: number; maxX: number; minZ: number; maxZ: number }
+/** where she can walk, and how fast in metres per second */
+export interface Area { minX: number; maxX: number; minZ: number; maxZ: number; speed: number }
 
-/** metres per second; the walking move is played to match */
-export const SPEED = 2;
 const JUMP = 3.2;
 const GRAVITY = 9.8;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -20,7 +19,7 @@ export function step(w: Walker, input: Input, dt: number, area: Area): { walking
   if (w.target) {
     const [tx, tz] = [w.target.x - w.x, w.target.z - w.z];
     const left = Math.hypot(tx, tz);
-    if (left <= SPEED * dt) {
+    if (left <= area.speed * dt) {
       [w.x, w.z] = [w.target.x, w.target.z];
       w.target = undefined;
       arrived = true;
@@ -28,8 +27,8 @@ export function step(w: Walker, input: Input, dt: number, area: Area): { walking
   }
   const walking = !arrived && Math.hypot(dx, dz) > 0.05;
   if (walking) {
-    w.x = clamp(w.x + dx * SPEED * dt, area.minX, area.maxX);
-    w.z = clamp(w.z + dz * SPEED * dt, area.minZ, area.maxZ);
+    w.x = clamp(w.x + dx * area.speed * dt, area.minX, area.maxX);
+    w.z = clamp(w.z + dz * area.speed * dt, area.minZ, area.maxZ);
     w.facing = turn(w.facing, Math.atan2(dx, dz), 12 * dt);
   }
   if (input.jump && w.y === 0) w.vy = JUMP;

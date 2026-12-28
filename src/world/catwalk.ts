@@ -6,7 +6,7 @@ import { addLights } from './lights';
 import type { Area, Walker } from './walker';
 
 /** Where she can walk; the edge of the catwalk is at 0.85. */
-export const CATWALK: Area = { minX: -0.6, maxX: 0.6, minZ: -4.5, maxZ: 1.5 };
+export const CATWALK: Area = { minX: -0.6, maxX: 0.6, minZ: -4.5, maxZ: 1.5, speed: 2 };
 
 const WALL = '#2b8a8f';
 const GOLD = '#f5b93a';

@@ -17,8 +17,8 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 /** Walks in steps of a few pictures and looks after each one. If a slow computer made her run past the goal, she turns back. */
 async function walk(page: Page, keys: string[], until: string) {
   const goal = page.getByRole('button', { name: until, exact: true });
-  for (let i = 0; i < 400 && !(await goal.isVisible()); i++) {
-    const now = i % 200 < 120 ? keys : ['ArrowUp'];
+  for (let i = 0; i < 800 && !(await goal.isVisible()); i++) {
+    const now = i % 400 < 300 ? keys : ['ArrowUp'];
     for (const key of now) await page.keyboard.down(key);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     for (const key of now) await page.keyboard.up(key);
@@ -169,4 +169,26 @@ test('walks with W, A, S and D as well', async ({ page }) => {
     await enterRoom(page);
     await walk(page, [...keys], goal);
   }
+});
+
+test('the space bar opens and goes on', async ({ page }) => {
+  await enterRoom(page);
+  await walk(page, ['w'], 'Öffnen');
+  const shirt = page.getByRole('button', { name: 'T-Shirt', exact: true });
+  await page.keyboard.press('Space');
+  await shirt.click();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Rot', exact: true })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(shirt).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the space bar never spends stars', async ({ page }) => {
+  await openTanzecke(page, 6);
+  await page.getByRole('button', { name: 'Macarena kaufen' }).click();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('6 Sterne', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Macarena kaufen' })).toBeVisible();
 });

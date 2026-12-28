@@ -139,7 +139,8 @@ This applies to every station except the Tanzecke. The closet opens and the view
 | Action | Computer | iPhone |
 |---|---|---|
 | Walk | arrow keys or W, A, S, D | virtual joystick, bottom left |
-| Jump | space | button, bottom right |
+| Jump | space, where there is nothing to open | button, bottom right |
+| Open a station, press the main button of a menu | space (never confirms spending stars) | tap |
 | Poses 1-10 | keys 1-9 and 0, or buttons | buttons |
 | Poses 11-12 | keys Q and W, or buttons **(call)** | buttons |
 | Dances | buttons | buttons |

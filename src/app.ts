@@ -59,6 +59,7 @@ export class App {
     this.song.setOn(this.savings.get().music);
     new ResizeObserver(() => this.resize()).observe(this.canvas);
     this.pointer();
+    this.spaceBar();
     this.show('start');
 
     let before = performance.now();
@@ -147,6 +148,7 @@ export class App {
   private moveTo(place: PlaceView, area: Area) {
     this.place = place;
     this.area = area;
+    this.figure.pace = area.speed;
     place.scene.add(this.figure.group);
     this.resize();
     place.rig.cut();
@@ -234,6 +236,42 @@ export class App {
   aim(view: Pick<Shot, 'y' | 'height' | 'width'>) {
     // some air above her head for the theme label
     this.room.shot = { x: this.station!.x, y: view.y + view.height * 0.07, z: this.station!.z, height: view.height * 1.16, width: view.width };
+  }
+
+  /** Space opens the station she stands at and presses the main button of a menu. Anywhere else it is a jump. */
+  private spaceBar() {
+    let taken = false; // this press has done something: no jump, and no click when the key comes up
+    let tabbing = false; // someone who moves from button to button with the keyboard presses the focused one
+    addEventListener('pointerdown', () => { tabbing = false; }, true);
+    addEventListener('keydown', e => {
+      if (e.key === 'Tab') tabbing = true;
+      if (e.key !== ' ') return;
+      if (!e.repeat) taken = this.goOn(tabbing);
+      if (!taken) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    addEventListener('keyup', e => {
+      if (e.key === ' ' && taken) e.preventDefault();
+    }, true);
+  }
+
+  private goOn(tabbing: boolean): boolean {
+    const at = document.activeElement;
+    if (at instanceof HTMLInputElement && at.type === 'text') return false;
+    if (this.busy) return true;
+    if (this.screen === 'laufsteg') return false;
+    if (this.screen === 'umkleide' && !this.station) {
+      if (!nearest(this.walker.x, this.walker.z)) return false;
+      this.useStation();
+      return true;
+    }
+    if (tabbing && at?.matches('button, input')) return false;
+    // buying needs a real press on its button, so stars are never spent by accident
+    const menu = (this.station && this.dialog) || this.ui;
+    const next = menu.querySelector<HTMLElement>('button.gross:not(:disabled, .kaufen)') ?? menu.querySelector<HTMLElement>('.fuss button:not(:disabled)');
+    if (next && getComputedStyle(next).visibility === 'visible') next.click();
+    return true;
   }
 
   private pointer() {
