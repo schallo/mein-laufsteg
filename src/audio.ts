@@ -16,8 +16,9 @@ export class Song {
       if (document.hidden) this.context?.suspend().catch(() => {});
       else this.wake();
     });
-    // iPhones stop the sound for a call and only allow it again on a tap
-    document.addEventListener('pointerdown', () => this.wake());
+    // iPhones stop the sound for a call and only allow it again on a tap;
+    // for a finger that is lifting it, not touching down
+    document.addEventListener('pointerup', () => this.wake());
   }
 
   private wake() {

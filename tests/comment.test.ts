@@ -3,6 +3,7 @@ import { CELEBRATE, GENERAL, PRAISE, TIPS } from '../src/data/comments';
 import { THEMES } from '../src/data/themes';
 import { WARDROBE } from '../src/data/wardrobe';
 import { comment, createPicker } from '../src/logic/comment';
+import { emptyOutfit, type Outfit, toggle, wornPieces } from '../src/logic/outfit';
 import { rate } from '../src/logic/rating';
 
 const prinzessin = THEMES.find(t => t.id === 'prinzessin')!;
@@ -22,10 +23,10 @@ test('missing headwear gives a head tip', () => expect(tips.kopf).toContain(say(
 
 test('a piece that only fits is praised by name', () => expect(say(PINK, 'diadem').praise).toContain('Diadem'));
 
-test('nothing worn gives general praise and a tip for a top', () => {
+test('nothing worn gives general praise and a tip for a dress', () => {
   const c = say(PINK);
   expect(GENERAL).toContain(c.praise);
-  expect(tips.oberteil).toContain(c.tip);
+  expect(tips.kleid).toContain(c.tip); // no top in this wardrobe suits a princess
 });
 
 test('nothing fits gives general praise', () => expect(GENERAL).toContain(say(PINK, 'schutzhelm').praise));
@@ -60,4 +61,25 @@ test('there are enough sentences, all at most 12 words', () => {
 test('no tip contains a piece name', () => {
   for (const s of Object.values(TIPS).flatMap(t => Object.values(t).flat()))
     for (const p of WARDROBE) expect(s.toLowerCase()).not.toContain(p.name.toLowerCase());
+});
+
+test.each(THEMES)('$name: every tip can be followed to more points', theme => {
+  let outfits: Outfit[] = [emptyOutfit()];
+  for (const place of ['kleid', 'oberteil', 'hose', 'schuhe', 'kopf', 'extra'] as const)
+    outfits = outfits.flatMap(o => [o, ...WARDROBE.filter(p => p.place === place).map(p => toggle(o, p))]);
+  for (const o of outfits) {
+    const now = rate(theme, wornPieces(o));
+    let where = '';
+    comment(theme, now, (key, options) => {
+      if (key.startsWith('tipp-')) where = key.slice(5);
+      return options[0];
+    });
+    if (!where) expect(now.stars).toBe(5);
+    else if (where === 'farbe') expect(now.color).toBeLessThan(2);
+    else {
+      const better = WARDROBE.filter(p => p.place === where && !Object.values(o.worn).includes(p.id))
+        .some(p => rate(theme, wornPieces(toggle(o, p))).clothes > now.clothes);
+      expect(better, `${Object.values(o.worn)} -> ${where}`).toBe(true);
+    }
+  }
 });

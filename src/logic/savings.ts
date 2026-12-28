@@ -1,11 +1,11 @@
 import { DANCES } from '../data/dances';
 import type { Dance, MoveId } from '../data/types';
 
-export interface Saved { stars: number; bought: MoveId[]; music: boolean }
+export interface Saved { stars: number; bought: MoveId[]; music: boolean; name: string }
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 const KEY = 'mein-laufsteg:v1';
-const FRESH: Saved = { stars: 0, bought: [], music: true };
+const FRESH: Saved = { stars: 0, bought: [], music: true, name: '' };
 
 function parse(raw: string | null): Saved {
   let data: Partial<Saved> | null = null;
@@ -16,6 +16,7 @@ function parse(raw: string | null): Saved {
     stars: Number.isInteger(data?.stars) && data!.stars! >= 0 ? data!.stars! : FRESH.stars,
     bought: Array.isArray(data?.bought) ? data.bought.filter(id => typeof id === 'string') : [],
     music: typeof data?.music === 'boolean' ? data.music : FRESH.music,
+    name: typeof data?.name === 'string' ? data.name : FRESH.name,
   };
 }
 
@@ -61,6 +62,11 @@ export class Savings {
     if (saved.stars < dance.price) return { missing: dance.price - saved.stars };
     this.save({ ...saved, stars: saved.stars - dance.price, bought: [...saved.bought, dance.id] });
     return 'gekauft';
+  }
+
+  /** Stays on this device. */
+  setName(name: string) {
+    this.save({ ...this.get(), name: name.trim().slice(0, 20).trim() });
   }
 
   setMusic(on: boolean) {

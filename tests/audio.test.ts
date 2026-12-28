@@ -52,8 +52,8 @@ test('an interrupted context resumes on the next tap', async () => {
   const s = song();
   s.unlock();
   await s.play();
-  context.state = 'interrupted'; // a phone call on an iPhone
-  page.dispatchEvent(new Event('pointerdown'));
+  context.state = 'interrupted'; // a phone call on an iPhone; for a finger only lifting it counts as a tap
+  page.dispatchEvent(new Event('pointerup'));
   expect(context.state).toBe('running');
 });
 

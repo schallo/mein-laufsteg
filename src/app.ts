@@ -93,10 +93,7 @@ export class App {
     this.screen = screen;
     this.ui.replaceChildren();
     this.ui.dataset.screen = screen;
-    if (screen === 'start') this.ui.append(h('main', { class: 'karte' }, h('h1', {}, 'Mein Laufsteg'), button('Start', () => {
-      this.song.unlock();
-      this.go('thema');
-    }, 'gross')));
+    if (screen === 'start') this.showStart();
     if (screen === 'thema') this.showTheme();
     if (screen === 'umkleide') this.enterRoom();
     if (screen === 'laufsteg') this.enterCatwalk();
@@ -104,6 +101,19 @@ export class App {
     if (screen !== 'laufsteg' && screen !== 'sterne') this.song.stop();
     this.controls.show(screen === 'umkleide' || screen === 'laufsteg');
     this.ui.querySelector<HTMLElement>('.bewertung, .karte button')?.focus({ preventScroll: true });
+  }
+
+  private showStart() {
+    const name = h('input', { type: 'text', value: this.savings.get().name, placeholder: 'Dein Name', maxLength: 20, autocomplete: 'off', enterKeyHint: 'go' });
+    const form = h('form', {}, h('label', {}, 'Wie heißt du?', name), h('button', { type: 'submit', class: 'gross' }, 'Start'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      name.blur(); // closes the keyboard
+      this.savings.setName(name.value);
+      this.song.unlock();
+      this.go('thema');
+    };
+    this.ui.append(h('main', { class: 'karte' }, h('h1', {}, 'Mein Laufsteg'), form));
   }
 
   /** She stays on the catwalk, the rating appears beside her. */
@@ -123,8 +133,9 @@ export class App {
     }
     this.standInRoom();
     const name = h('h1', { aria: { live: 'polite' } }, this.round.theme.name);
+    const player = this.savings.get().name;
     this.ui.append(h('main', { class: 'karte' },
-      h('p', {}, 'Dein Thema'), name,
+      h('p', {}, player ? `Hallo ${player}! Dein Thema` : 'Dein Thema'), name,
       button("Los geht's!", () => this.go('umkleide'), 'gross'),
       button('Anderes Thema', () => {
         this.round.theme = nextTheme(this.round.theme, Math.random);
@@ -259,7 +270,7 @@ export class App {
     if ((this.screen === 'umkleide' || this.screen === 'laufsteg') && !this.station) {
       const { walking, arrived } = step(w, this.controls.input, dt, this.area);
       if (w.y > 0) {
-        if (figure.current !== 'springen') {
+        if (y === 0) { // only as she takes off: a dance tapped in the air goes on
           figure.play('springen');
           this.catwalk?.thrill();
         }

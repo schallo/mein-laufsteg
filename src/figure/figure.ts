@@ -14,7 +14,8 @@ export const FIRST_LOOK: Look = { hair: 'lange-wellen', hairColor: '#8c3b2a', sk
 
 interface Sewn { piece: Piece; garment: Garment; meshes: { part: string; mesh: SkinnedMesh; material: MeshLambertMaterial }[] }
 
-const PLAIN = '#f2ece4';
+/** plain top and shorts: clearly not skin, in any skin colour */
+const PLAIN = '#8fa6bd';
 
 const TURN = new Quaternion();
 const HAND = new Quaternion();

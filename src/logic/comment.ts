@@ -1,6 +1,7 @@
 import { CELEBRATE, FITS, GENERAL, PRAISE, TIPS } from '../data/comments';
 import type { Place, Theme } from '../data/types';
-import type { Rating } from './rating';
+import { WARDROBE } from '../data/wardrobe';
+import { rate, type Rating } from './rating';
 
 /** Never returns the same option twice in a row for one key. */
 export type Picker = (key: string, options: string[]) => string;
@@ -23,20 +24,20 @@ function praise(theme: Theme, { stars, counted }: Rating, pick: Picker): string 
   return pick(best.piece.id, own || FITS(best.piece.name));
 }
 
-function weakest({ color, counted }: Rating): Place | 'farbe' {
+/** Where a piece from the wardrobe would bring the most points: a tip must never lead to an empty closet. */
+function weakest(theme: Theme, { color, counted }: Rating): Place | 'farbe' {
+  const points = (...places: Place[]) => counted.filter(c => places.includes(c.place)).reduce((sum, c) => sum + c.points, 0);
+  const best = (place: Place) => Math.max(0, ...WARDROBE.filter(p => p.place === place).map(piece => rate(theme, [{ piece, color: piece.color }]).clothes));
+  const gain = (place: Place) => best(place) - (place === 'kleid' ? points('kleid', 'oberteil', 'hose') : points(place));
   const dress = counted.some(c => c.place === 'kleid');
-  const places: Place[] = dress ? ['kleid', 'schuhe', 'kopf', 'extra'] : ['oberteil', 'hose', 'schuhe', 'kopf', 'extra'];
-  const missing = (place: Place) => {
-    const c = counted.find(c => c.place === place);
-    return c ? c.max - c.points : 2;
-  };
-  const place = places.reduce((a, b) => (missing(b) > missing(a) ? b : a));
-  return 2 - color > missing(place) ? 'farbe' : place;
+  const places: Place[] = dress ? ['kleid', 'schuhe', 'kopf', 'extra'] : ['oberteil', 'hose', 'kleid', 'schuhe', 'kopf', 'extra'];
+  const place = places.reduce((a, b) => (gain(b) > gain(a) ? b : a));
+  return 2 - color > gain(place) ? 'farbe' : place;
 }
 
 export function comment(theme: Theme, rating: Rating, pick: Picker): { praise: string; tip?: string } {
   const result = { praise: praise(theme, rating, pick) };
   if (rating.stars === 5) return result;
-  const where = weakest(rating);
+  const where = weakest(theme, rating);
   return { ...result, tip: pick(`tipp-${where}`, TIPS[theme.id]![where]) };
 }

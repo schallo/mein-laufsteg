@@ -14,10 +14,15 @@ const test = base.extend<{ page: Page }>({
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
-async function walk(page: Page, key: string, until: string) {
-  await page.keyboard.down(key);
-  await expect(page.getByRole('button', { name: until, exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.up(key);
+/** Walks in short steps and looks after each one, so a slow computer does not make her run past the goal. */
+async function walk(page: Page, keys: string[], until: string) {
+  const goal = page.getByRole('button', { name: until, exact: true });
+  for (let i = 0; i < 40 && !(await goal.isVisible()); i++) {
+    for (const key of keys) await page.keyboard.down(key);
+    await page.waitForTimeout(200);
+    for (const key of keys) await page.keyboard.up(key);
+  }
+  await expect(goal).toBeVisible();
 }
 
 async function enterRoom(page: Page) {
@@ -29,7 +34,7 @@ async function enterRoom(page: Page) {
 
 test('dresses the figure', async ({ page }) => {
   await enterRoom(page);
-  await walk(page, 'ArrowUp', 'Öffnen');
+  await walk(page, ['ArrowUp'], 'Öffnen');
   await press(page, 'Öffnen');
   const shirt = page.getByRole('button', { name: 'T-Shirt', exact: true });
   await expect(page.getByRole('button', { name: 'Farbe', exact: true })).toBeDisabled();
@@ -54,9 +59,7 @@ async function openTanzecke(page: Page, stars: number) {
 }
 
 async function reachTanzecke(page: Page) {
-  await page.keyboard.down('ArrowDown');
-  await walk(page, 'ArrowLeft', 'Öffnen');
-  await page.keyboard.up('ArrowDown');
+  await walk(page, ['ArrowDown', 'ArrowLeft'], 'Öffnen');
   await press(page, 'Öffnen');
 }
 
@@ -84,9 +87,7 @@ test('shows what is missing', async ({ page }) => {
 });
 
 async function reachCatwalk(page: Page) {
-  await page.keyboard.down('ArrowDown');
-  await walk(page, 'ArrowRight', 'Zum Laufsteg');
-  await page.keyboard.up('ArrowDown');
+  await walk(page, ['ArrowDown', 'ArrowRight'], 'Zum Laufsteg');
   await press(page, 'Zum Laufsteg');
 }
 
@@ -110,7 +111,7 @@ test('performs on the catwalk', async ({ page }) => {
 test('plays a full round and starts the next', async ({ page }) => {
   await enterRoom(page);
   const theme = await page.locator('.thema').innerText();
-  await walk(page, 'ArrowUp', 'Öffnen');
+  await walk(page, ['ArrowUp'], 'Öffnen');
   await press(page, 'Öffnen');
   await press(page, 'T-Shirt');
   await press(page, 'Zurück');
@@ -133,7 +134,7 @@ test('plays a full round and starts the next', async ({ page }) => {
   await expect(next).not.toHaveText(theme);
   await press(page, "Los geht's!");
   await expect(next).toHaveCount(0);
-  await walk(page, 'ArrowUp', 'Öffnen');
+  await walk(page, ['ArrowUp'], 'Öffnen');
   await press(page, 'Öffnen');
   await expect(page.getByRole('button', { name: 'T-Shirt', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -146,4 +147,18 @@ test('nothing worn still gets a kind result', async ({ page }) => {
   await expect(page.locator('.lob')).toHaveText(/\S{3,}/);
   await expect(page.locator('.tipp')).toHaveText(/\S{3,}/);
   await expect(page.getByText('Du hast jetzt 1 Stern', { exact: true })).toBeVisible();
+});
+
+test('greets her by the name she typed', async ({ page }) => {
+  await page.goto('/');
+  const name = page.getByLabel('Wie heißt du?');
+  await expect(name).toHaveAttribute('placeholder', 'Dein Name');
+  await name.fill('Testname');
+  await name.press('Enter');
+  await expect(page.getByText('Hallo Testname! Dein Thema', { exact: true })).toBeVisible();
+  await page.goto('/');
+  await expect(name).toHaveValue('Testname');
+  await name.fill('');
+  await press(page, 'Start');
+  await expect(page.getByText('Dein Thema', { exact: true })).toBeVisible();
 });

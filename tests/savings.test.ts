@@ -13,7 +13,7 @@ beforeEach(() => {
 test.each(['', 'kein json', '[]', 'null', '{"stars":-5,"bought":"x"}', '{"stars":"9"}', '{"stars":1.5}'])(
   'damaged data %j starts fresh', raw => {
     const damaged = new Savings(() => fakeStore(raw));
-    expect(damaged.get()).toEqual({ stars: 0, bought: [], music: true });
+    expect(damaged.get()).toEqual({ stars: 0, bought: [], music: true, name: '' });
     expect(damaged.owns('floss')).toBe(true);
   });
 
@@ -64,5 +64,17 @@ test('the music switch is remembered', () => {
 test('a bought dance this version does not know is kept', () => {
   const store = fakeStore('{"stars":9,"bought":["renegade"],"music":true}');
   new Savings(() => store).buy(macarena);
-  expect(new Savings(() => store).get()).toEqual({ stars: 4, bought: ['renegade', 'macarena'], music: true });
+  expect(new Savings(() => store).get()).toEqual({ stars: 4, bought: ['renegade', 'macarena'], music: true, name: '' });
+});
+
+test('her name is remembered, trimmed and kept short', () => {
+  const store = fakeStore('{"stars":3,"bought":[],"music":true}');
+  new Savings(() => store).setName('  Eine sehr lange Beispielspielerin ');
+  expect(new Savings(() => store).get()).toMatchObject({ stars: 3, name: 'Eine sehr lange Beis' });
+  new Savings(() => store).setName('   ');
+  expect(new Savings(() => store).get().name).toBe('');
+});
+
+test('a damaged name is ignored', () => {
+  expect(new Savings(() => fakeStore('{"stars":3,"name":7}')).get()).toMatchObject({ stars: 3, name: '' });
 });
