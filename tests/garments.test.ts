@@ -2,9 +2,10 @@ import { SkinnedMesh, Vector3 } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { PieceId } from '../src/data/types';
 import { WARDROBE } from '../src/data/wardrobe';
+import { HEAD } from '../src/figure/body';
 import { Figure } from '../src/figure/figure';
 import { buildGarment } from '../src/figure/garments';
-import { buildHair, HAIR } from '../src/figure/hair';
+import { buildHair, HAIR, type HairFit } from '../src/figure/hair';
 import { emptyOutfit, setColor, toggle } from '../src/logic/outfit';
 import { expectValidSkin, triangles } from './geometry';
 
@@ -32,10 +33,49 @@ test.each(WARDROBE)('$name does not sink into the floor', piece => {
   }
 });
 
-test.each(HAIR.flatMap(h => [[h.id, false], [h.id, true]] as const))('hair %s (flat: %s) is valid', (id, flat) => {
-  const g = buildHair(id, flat);
+const FITS: HairFit[] = ['frei', 'krone', 'hut', 'kapuze'];
+test.each(HAIR.flatMap(h => FITS.map(fit => [h.id, fit] as const)))('hair %s (%s) is valid', (id, fit) => {
+  const g = buildHair(id, fit);
   expectValidSkin(g);
   expect(triangles(g)).toBeLessThan(4000);
+});
+
+test('ten hairstyles', () => expect(HAIR.map(h => h.name)).toEqual(
+  ['Lange Wellen', 'Glatt & lang', 'Bob', 'Pixie', 'Pferdeschwanz', 'Zwei Zöpfe', 'Dutt', 'Locken', 'Afro', 'Flechtzopf']));
+
+test.each(HAIR.flatMap(h => FITS.map(fit => [h.id, fit] as const)))('hair %s (%s) leaves the eyes free', (id, fit) => {
+  const p = buildHair(id, fit).attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const beside = Math.hypot((Math.abs(p.getX(i)) - 0.066) / 0.045, (p.getY(i) - 1.566) / 0.045);
+    const outside = Math.hypot(p.getX(i) / 0.97, (p.getY(i) - HEAD.centre) / 1.06, (p.getZ(i) - 0.01) / 0.95) > HEAD.r;
+    if (outside && p.getZ(i) > 0.12) expect(beside, `point ${i}`).toBeGreaterThan(1);
+  }
+});
+
+test.each(HAIR)('$name fits under hats', ({ id }) => {
+  // above the brow line nothing sticks out further than the flat cap
+  const p = buildHair(id, 'hut').attributes.position;
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) > 1.64) expect(Math.hypot(p.getX(i), p.getY(i) - 1.583, p.getZ(i) - 0.01), `point ${i}`).toBeLessThan(0.205);
+});
+
+// tied up hair looks out of it on purpose
+test.each(HAIR.filter(h => h.id !== 'dutt' && h.id !== 'pferdeschwanz'))('a crown is not swallowed by $name at the back', ({ id }) => {
+  const p = buildHair(id, 'krone').attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.06) expect(p.getY(i), `point ${i}`).toBeLessThan(1.78);
+});
+
+test.each(HAIR)('$name stays inside a hood', ({ id }) => {
+  const p = buildHair(id, 'kapuze').attributes.position;
+  for (let i = 0; i < p.count; i++) expect(Math.hypot(p.getX(i), p.getY(i) - HEAD.centre, p.getZ(i) - 0.01), `point ${i}`).toBeLessThan(0.205);
+});
+
+test('hair fits what she wears on her head', () => {
+  const f = new Figure();
+  for (const [piece, fit] of [['krone', 'krone'], ['schutzhelm', 'hut'], ['geisterkapuze', 'kapuze'], ['t-shirt', 'frei']]) {
+    f.wear(wear(piece));
+    expect(visible(f, 'haar').map(m => m.name)).toEqual([`haar-lange-wellen-${fit}`]);
+  }
 });
 
 test('worn pieces are shown and others are not', () => {
@@ -57,13 +97,15 @@ test('a hand item is put away while a move needs both hands', () => {
   expect(visible(f, 'zepter').length).toBeGreaterThan(0);
 });
 
-test('headwear that needs it switches to flat hair and back', () => {
+test('the heart and the peace sign only show in their pose', () => {
   const f = new Figure();
-  expect(visible(f, 'haar')[0].name).toBe('haar-lange-wellen-false');
-  f.wear(wear('schutzhelm'));
-  expect(visible(f, 'haar').map(m => m.name)).toEqual(['haar-lange-wellen-true']);
-  f.wear(wear());
-  expect(visible(f, 'haar').map(m => m.name)).toEqual(['haar-lange-wellen-false']);
+  for (const id of ['herz', 'peace']) {
+    expect(visible(f, id)).toHaveLength(0);
+    f.play(id);
+    expect(visible(f, id)).toHaveLength(1);
+    f.play('stehen');
+    expect(visible(f, id)).toHaveLength(0);
+  }
 });
 
 test('changing a colour keeps the geometry', () => {

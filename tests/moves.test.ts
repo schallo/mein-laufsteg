@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { DANCES } from '../src/data/dances';
-import { type BoneName, buildSkeleton } from '../src/figure/body';
+import { type BoneName, buildSkeleton, HEAD, JOINTS } from '../src/figure/body';
 import { bake, clipFrom, MOVES, POSES } from '../src/figure/moves';
 
 const ids = Object.keys(MOVES);
@@ -20,7 +20,7 @@ function eachFrame(id: string, wide: boolean, check: (bone: ReturnType<typeof bu
 
 test('every dance and pose has a move', () => {
   for (const id of [...DANCES.map(d => d.id), ...POSES, 'stehen', 'gehen', 'springen']) expect(MOVES[id]?.id).toBe(id);
-  expect(POSES).toHaveLength(4);
+  expect(POSES.map(id => MOVES[id].name)).toEqual(['Winken', 'Hände in die Hüften', 'Siegerpose', 'Drehung', 'Luftkuss', 'Herz', 'Verbeugung', 'Knicks', 'Superheldin', 'Peace', 'Tanzschritt', 'Schulterblick']);
 });
 
 test.each(ids.filter(id => MOVES[id].loop))('%s ends where it starts', id => {
@@ -68,3 +68,16 @@ test('moves become clips and leave the skirt joints alone', () => {
   expect(clip.duration).toBeCloseTo(MOVES.floss.length);
   expect(clip.tracks.some(t => t.name.startsWith('rock'))).toBe(false);
 });
+
+test.each(ids.flatMap(id => [[id, false], [id, true]] as const))('%s (wide skirt: %s): hands stay outside the head and the body', (id, wide) =>
+  eachFrame(id, wide, (bone, t) => {
+    for (const s of ['L', 'R'] as const) {
+      const tip = bone[`hand${s}`].localToWorld(new Vector3(s === 'L' ? 0.11 : -0.11, 0, 0));
+      for (const [part, p] of [['wrist', at(bone, `hand${s}`)], ['fingers', tip]] as const) {
+        const head = bone.kopf.worldToLocal(p.clone()).add(new Vector3(...JOINTS.kopf)).sub(new Vector3(0, HEAD.centre, 0.01));
+        expect(head.length(), `${part} ${s} in the head at ${t}`).toBeGreaterThan(0.15);
+        const chest = bone.brust.worldToLocal(p.clone()).add(new Vector3(...JOINTS.brust));
+        if (chest.y > 1.02 && chest.y < 1.3) expect(Math.hypot(chest.x / 0.14, chest.z / 0.11), `${part} ${s} in the body at ${t}`).toBeGreaterThan(1);
+      }
+    }
+  }));

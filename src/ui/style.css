@@ -111,8 +111,6 @@ legend { padding: 0 0 6px; font-weight: 700; }
 .reihe button { flex: none; }
 .fertig { position: absolute; left: calc(50% + 16px); bottom: calc(var(--bottom) + 40px); transform: translateX(-50%); }
 .fertig .gross { padding: 8px 14px; font-size: 1em; line-height: 1.15; max-width: calc(100vw - 252px); }
-.musik { position: absolute; top: var(--top); right: 14px; width: 48px; padding: 0; font-size: 1.4em; line-height: 1; }
-.musik.aus { background: linear-gradient(135deg, var(--paper) 47%, var(--pink) 47% 53%, var(--paper) 53%); }
 @media (hover: hover) and (pointer: fine) {
   .auftritt { bottom: calc(var(--bottom) + 10px); }
   .fertig { left: auto; right: 24px; bottom: calc(var(--bottom) + 16px); transform: none; }
@@ -137,3 +135,18 @@ legend { padding: 0 0 6px; font-weight: 700; }
 .karte form, .karte label { display: grid; gap: 8px; }
 .karte input { min-width: 0; width: 100%; min-height: 48px; padding: 6px 16px; font: inherit; text-align: center; color: inherit; background: #fff; border: 2px solid rgb(74 51 64 / .45); border-radius: 24px; user-select: text; -webkit-user-select: text; }
 .karte input::placeholder { color: #75636c; opacity: 1; }
+
+/* music and sounds */
+.tonecke { position: absolute; top: var(--top); right: 14px; display: grid; justify-items: end; gap: 8px; z-index: 3; pointer-events: none; }
+.tonecke > * { pointer-events: auto; }
+.ton { width: 48px; padding: 0; font-size: 1.4em; line-height: 1; }
+.tafel { width: min(280px, calc(100vw - 28px)); padding: 14px 18px; display: grid; gap: 8px; background: var(--paper); border-radius: 24px; box-shadow: 0 0 0 2px rgb(74 51 64 / .2); }
+.regler label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; cursor: pointer; }
+.regler input { accent-color: var(--pink); }
+.regler [type=checkbox] { width: 28px; height: 28px; margin: 0; }
+.regler [type=range] { width: 100%; height: 44px; margin: 0; touch-action: none; }
+@media (min-aspect-ratio: 1/1) { .offen .tonecke { right: calc(min(440px, 46%) + 14px); } }
+.reihe button[aria-pressed=true] { background: #ffe3ec; border-color: var(--pink); }
+.bilder h3 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 1em; }
+.farben .ohne { grid-column: span 2; min-width: 0; padding: 0; background: #f1e2cf; }
+.farben .ohne[aria-pressed=true] { border-color: var(--pink); background: #ffe3ec; }

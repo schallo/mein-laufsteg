@@ -1,8 +1,10 @@
-import { Box3, BoxGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, type Mesh, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
 import { Builder, dice, sign } from './build';
 import { Rig, type PlaceView, type Shot } from './camera';
+import { decorate } from './decor';
 import { addLights } from './lights';
-import { AREA, STATIONS, type StationId } from './stations';
+import { AREA, BACK, SIDE, STATIONS, type StationId } from './stations';
+import type { ThemeId } from '../data/types';
 import type { Walker } from './walker';
 
 const WALL = '#cfc3b8';
@@ -12,8 +14,6 @@ const DARK = '#7b6a60';
 const GLASS = '#dfe9ea';
 /** walls: high enough to fill a phone held upright */
 const HIGH = 8;
-/** distance of the side walls and of the back wall from the middle */
-const [SIDE, BACK] = [7, 9];
 /** The furniture along the sides is described for a wall at 2.3. */
 const OUT = SIDE - 2.3;
 const atSide = (s: { x: number }) => Math.abs(s.x) === AREA.maxX;
@@ -30,6 +30,8 @@ export class Room implements PlaceView {
   /** set while she stands at an open station */
   shot?: Shot;
   private sun = addLights(this.scene);
+  private decor = new Group();
+  private theme?: ThemeId;
   private doors = new Map<StationId, Group[]>();
   private open?: StationId;
   private signs: { label: Sprite; atSide: boolean }[] = [];
@@ -169,6 +171,16 @@ export class Room implements PlaceView {
     for (let i = 0; i < 7; i++) b.add(new CylinderGeometry(0.026, 0.026, 0.05, 6).rotateZ(Math.PI / 2), '#fff3cf', [x - 0.09, 2.12, z - 0.51 + i * 0.17]);
   }
 
+  /** Decorates the room for this theme. */
+  setTheme(theme: ThemeId) {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.scene.remove(this.decor);
+    for (const m of this.decor.children) (m as Mesh).geometry.dispose();
+    this.decor = decorate(theme);
+    this.scene.add(this.decor);
+  }
+
   /** The station a tap hits, if any. */
   hit(ray: Ray): StationId | undefined {
     let best: { id: StationId; far: number } | undefined;
@@ -180,8 +192,11 @@ export class Room implements PlaceView {
     return best?.id;
   }
 
-  setOpen(id?: StationId) {
+  /** Opens this station, or closes it. True if closet doors move. */
+  setOpen(id?: StationId): boolean {
+    const moving = this.doors.has((id ?? this.open)!);
     this.open = id;
+    return moving;
   }
 
   update(dt: number) {

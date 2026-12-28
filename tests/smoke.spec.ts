@@ -101,11 +101,6 @@ test('performs on the catwalk', async ({ page }) => {
   await press(page, 'Floss');
   await press(page, 'Posen');
   await press(page, 'Siegerpose');
-  await press(page, 'Musik aus');
-  await expect(page.getByRole('button', { name: 'Musik an', exact: true })).toBeVisible();
-  await enterRoom(page);
-  await reachCatwalk(page);
-  await expect(page.getByRole('button', { name: 'Musik an', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zur Bewertung', exact: true })).toBeVisible();
 });
 
@@ -191,4 +186,103 @@ test('the space bar never spends stars', async ({ page }) => {
   await page.keyboard.press('Space');
   await expect(page.getByText('6 Sterne', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Macarena kaufen' })).toBeVisible();
+});
+
+test('sets music and sounds on every screen', async ({ page }) => {
+  const music = page.getByRole('slider', { name: 'Musik' });
+  const sounds = page.getByRole('checkbox', { name: 'Geräusche' });
+  await page.goto('/');
+  await press(page, 'Ton');
+  await music.fill('0.3');
+  await sounds.uncheck();
+  await page.keyboard.press('Escape');
+  await expect(music).toBeHidden();
+
+  await enterRoom(page); // loads the page again
+  await press(page, 'Ton');
+  await expect(music).toHaveValue('0.3');
+  await expect(sounds).not.toBeChecked();
+  // arrow keys belong to the slider now
+  await music.focus();
+  for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowUp', { delay: 20 });
+  await expect(music).toHaveValue('1');
+  await press(page, 'Ton');
+  await expect(music).toBeHidden();
+
+  await walk(page, ['ArrowUp'], 'Öffnen');
+  await press(page, 'Öffnen');
+  await press(page, 'Ton');
+  await expect(music).toBeVisible();
+  // space and Escape close the panel first, not the closet behind it
+  await page.keyboard.press('Space');
+  await expect(music).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await press(page, 'Ton');
+  await page.keyboard.press('Escape');
+  await expect(music).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await reachCatwalk(page);
+  await press(page, 'Ton');
+  // switched on again at 0, there is something to hear
+  await music.fill('0');
+  const on = page.getByRole('checkbox', { name: 'Musik' });
+  await on.uncheck();
+  await on.check();
+  await expect(music).toHaveValue('0.7');
+});
+
+test('strikes poses with the keys', async ({ page }) => {
+  await enterRoom(page);
+  await reachCatwalk(page);
+  await expect(page.getByRole('button', { name: 'Winken', exact: true })).toBeVisible();
+  for (const [key, name] of [['1', 'Winken'], ['0', 'Peace'], ['q', 'Tanzschritt'], ['E', 'Schulterblick']]) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+  // repeats of a held key do not strike a pose again and again
+  const struck = await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { key: '1', repeat: true }));
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() =>
+      done(document.querySelector('[data-move=winken]')!.getAttribute('aria-pressed')))));
+  });
+  expect(struck).toBe('false');
+  await page.keyboard.down('ArrowDown'); // until she walks: a slow computer draws only a few pictures per second
+  await expect(page.getByRole('button', { name: 'Schulterblick', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.up('ArrowDown');
+});
+
+test('changes face and make-up', async ({ page }) => {
+  await enterRoom(page);
+  const open = page.getByRole('button', { name: 'Öffnen', exact: true });
+  await walk(page, ['ArrowLeft'], 'Öffnen'); // the accessories; the dressing table is further back
+  for (let i = 0; i < 300 && (await open.isVisible()); i++) await page.keyboard.press('ArrowUp', { delay: 30 });
+  await walk(page, ['ArrowUp'], 'Öffnen');
+  await open.click();
+  await expect(page.getByRole('heading', { name: 'Schminktisch' })).toBeVisible();
+  await press(page, 'Afro');
+  await expect(page.getByRole('button', { name: 'Afro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await press(page, 'Gesicht');
+  const cat = page.getByRole('button', { name: 'Katzenaugen', exact: true });
+  await cat.click();
+  await expect(cat).toHaveAttribute('aria-pressed', 'true');
+  await press(page, 'Freches Grinsen');
+  await expect(cat).toHaveAttribute('aria-pressed', 'true'); // one of each kind
+  await press(page, 'Farbe');
+  await page.getByRole('group', { name: 'Augenfarbe' }).getByRole('button', { name: 'Grün', exact: true }).click();
+  await press(page, '‹ Schminktisch');
+
+  await press(page, 'Schminke');
+  const lips = page.getByRole('group', { name: 'Lippenstift' });
+  await lips.getByRole('button', { name: 'Lila', exact: true }).click();
+  await expect(lips.getByRole('button', { name: 'Ohne' })).toHaveAttribute('aria-pressed', 'false');
+  await lips.getByRole('button', { name: 'Ohne' }).click();
+  await expect(lips.getByRole('button', { name: 'Ohne' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(lips.getByRole('button', { name: 'Lila', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await press(page, 'Fertig');
+  await press(page, 'Öffnen');
+  await press(page, 'Gesicht');
+  await expect(cat).toHaveAttribute('aria-pressed', 'true');
 });

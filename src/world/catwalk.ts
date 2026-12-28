@@ -36,7 +36,7 @@ export class Catwalk implements PlaceView {
   private sun = addLights(this.scene);
   private time = 0;
   /** until when the guests clap fast */
-  private thrilled = 0;
+  private until = 0;
   private open = 0;
   private curtains: Group[] = [];
   private guests: Guest[] = [];
@@ -128,14 +128,18 @@ export class Catwalk implements PlaceView {
     this.rig.cut();
   }
 
+  get thrilled(): boolean {
+    return this.time < this.until;
+  }
+
   /** The guests clap faster for a moment. */
   thrill() {
-    this.thrilled = this.time + 3;
+    this.until = this.time + 3;
   }
 
   /** Long applause for the rating, and a rain of confetti for five stars. */
   celebrate(fiveStars: boolean) {
-    this.thrilled = this.time + 8;
+    this.until = this.time + 8;
     if (fiveStars) this.confetti.count = LOTS;
   }
 
@@ -145,7 +149,7 @@ export class Catwalk implements PlaceView {
     const drawn = 1 - 0.84 * (1 - (1 - this.open) ** 3);
     for (const half of this.curtains) half.scale.x = drawn;
 
-    const fast = this.time < this.thrilled;
+    const fast = this.thrilled;
     const arm = new Object3D();
     const m = new Matrix4();
     this.guests.forEach((g, i) => {

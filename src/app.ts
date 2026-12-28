@@ -1,5 +1,5 @@
 import { Raycaster, Vector2, type WebGLRenderer } from 'three';
-import { Song } from './audio';
+import { Sound } from './audio';
 import { DANCES } from './data/dances';
 import type { MoveId } from './data/types';
 import { Figure, FIRST_LOOK, type Look } from './figure/figure';
@@ -7,11 +7,12 @@ import { POSES } from './figure/moves';
 import { createPicker } from './logic/comment';
 import { emptyOutfit, type Outfit } from './logic/outfit';
 import { finish, nextTheme, type Round } from './logic/round';
-import { Savings } from './logic/savings';
+import { Savings, type Volume } from './logic/savings';
 import { button, h } from './ui/dom';
 import { Controls } from './ui/controls';
 import { performance as performanceButtons } from './ui/performance';
 import { showStars } from './ui/screens';
+import { soundPanel } from './ui/sound-panel';
 import { openStation } from './ui/station';
 import { openTanzecke } from './ui/tanzecke';
 import type { PlaceView, Shot } from './world/camera';
@@ -23,6 +24,10 @@ import { type Area, step, turn, type Walker } from './world/walker';
 
 export type Screen = 'start' | 'thema' | 'umkleide' | 'laufsteg' | 'sterne';
 const FADE = 300;
+/** one for each pose; W, A, S and D walk */
+const POSE_KEYS = [...'1234567890qe'];
+/** metres from one footstep to the next */
+const STEP = 0.63;
 
 /** Owns the figure, the round and the screen she is on. */
 export class App {
@@ -41,7 +46,9 @@ export class App {
   readonly controls: Controls;
   readonly room = new Room(this.walker);
   private catwalk?: Catwalk;
-  readonly song = new Song(() => new AudioContext(), 'musik/laufsteg.mp3');
+  readonly sound = new Sound(() => new AudioContext());
+  /** metres walked since the last footstep was heard */
+  private walked = 0;
   private place: PlaceView = this.room;
   private area: Area = AREA;
   private screen: Screen = 'start';
@@ -49,14 +56,16 @@ export class App {
   /** the open station: where she stands meanwhile and which way she is turned */
   private station?: { x: number; z: number; facing: number };
   private dialog?: HTMLElement;
+  /** the move whose button is marked */
+  private marked: MoveId = '';
   private act = button('', () => this.useStation());
 
   constructor(private root: HTMLElement) {
     const controls = h('div', { class: 'steuerung' });
-    root.append(this.canvas, controls, this.ui, this.curtain);
+    root.append(this.canvas, controls, this.ui, soundPanel(this), this.curtain);
     this.controls = new Controls(controls);
     this.room.scene.add(this.figure.group);
-    this.song.setOn(this.savings.get().music);
+    for (const which of ['music', 'sounds'] as const) this.sound.setVolume(which, this.savings.get()[which]);
     new ResizeObserver(() => this.resize()).observe(this.canvas);
     this.pointer();
     this.spaceBar();
@@ -99,7 +108,7 @@ export class App {
     if (screen === 'umkleide') this.enterRoom();
     if (screen === 'laufsteg') this.enterCatwalk();
     if (screen === 'sterne') this.showRating();
-    if (screen !== 'laufsteg' && screen !== 'sterne') this.song.stop();
+    this.sound.song(screen === 'laufsteg' || screen === 'sterne' ? 'laufsteg' : 'umkleide');
     this.controls.show(screen === 'umkleide' || screen === 'laufsteg');
     this.ui.querySelector<HTMLElement>('.bewertung, .karte button')?.focus({ preventScroll: true });
   }
@@ -111,7 +120,7 @@ export class App {
       e.preventDefault();
       name.blur(); // closes the keyboard
       this.savings.setName(name.value);
-      this.song.unlock();
+      this.sound.unlock();
       this.go('thema');
     };
     this.ui.append(h('main', { class: 'karte' }, h('h1', {}, 'Mein Laufsteg'), form));
@@ -123,6 +132,7 @@ export class App {
     Object.assign(this.walker, { y: 0, vy: 0, facing: 0, target: undefined });
     this.figure.play('siegerpose', true);
     this.catwalk?.celebrate(result.rating.stars === 5);
+    for (let i = 0; i < result.rating.stars; i++) this.sound.play('stern', 0.4 + i * 0.5); // as they appear
     this.ui.append(showStars(result, () => this.go('thema')));
   }
 
@@ -140,6 +150,7 @@ export class App {
       button("Los geht's!", () => this.go('umkleide'), 'gross'),
       button('Anderes Thema', () => {
         this.round.theme = nextTheme(this.round.theme, Math.random);
+        this.room.setTheme(this.round.theme.id);
         name.textContent = this.round.theme.name;
       })));
   }
@@ -160,7 +171,6 @@ export class App {
     Object.assign(this.walker, { x: 0, z: -4.4, y: 0, vy: 0, facing: 0, target: { x: 0, z: -2.6 } }); // steps out through the curtain
     this.figure.play('stehen');
     this.catwalk.enter();
-    this.song.play();
     this.ui.append(h('p', { class: 'thema' }, this.round.theme.name), ...performanceButtons(this));
   }
 
@@ -168,16 +178,18 @@ export class App {
   perform(id: MoveId) {
     this.walker.target = undefined;
     this.figure.play(id, true);
+    this.sound.play('pose');
     this.catwalk?.thrill();
     if (DANCES.some(d => d.id === id)) this.round.lastDance = id;
   }
 
-  setMusic(on: boolean) {
-    this.savings.setMusic(on);
-    this.song.setOn(on);
+  setVolume(which: 'music' | 'sounds', volume: Volume) {
+    this.savings.setVolume(which, volume);
+    this.sound.setVolume(which, volume);
   }
 
   private standInRoom() {
+    this.room.setTheme(this.round.theme.id);
     this.moveTo(this.room, AREA);
     Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing: 0, target: undefined });
     this.figure.play('stehen');
@@ -191,6 +203,7 @@ export class App {
   }
 
   setOutfit(outfit: Outfit) {
+    if (outfit.worn !== this.round.outfit.worn) this.sound.play('anziehen'); // not for a new colour
     this.round.outfit = outfit;
     this.figure.wear(outfit);
   }
@@ -204,14 +217,17 @@ export class App {
   private useStation() {
     const s = nearest(this.walker.x, this.walker.z);
     if (this.screen !== 'umkleide' || this.station || !s) return;
-    if (s.id === 'tuer') return void this.go('laufsteg');
+    if (s.id === 'tuer') {
+      if (!this.busy) this.sound.play('tuer');
+      return void this.go('laufsteg');
+    }
     // a step away from the furniture, looking at the player
     this.station = { x: s.x - 0.5 * Math.sin(s.facing), z: s.z - 0.5 * Math.cos(s.facing), facing: 0 };
     this.walker.target = undefined;
     Object.assign(this.walker, { y: 0, vy: 0 });
     this.controls.show(false);
     this.figure.play('stehen');
-    this.room.setOpen(s.id);
+    if (this.room.setOpen(s.id)) this.sound.play('schrank');
     this.act.hidden = true;
     this.root.classList.add('offen');
     this.dialog = s.id === 'tanzecke' ? openTanzecke(this) : openStation(s.id, this);
@@ -224,7 +240,7 @@ export class App {
     this.station = undefined;
     this.dialog?.remove();
     this.root.classList.remove('offen');
-    this.room.setOpen();
+    if (this.room.setOpen()) this.sound.play('schrank');
     this.room.shot = undefined;
     this.figure.play('stehen'); // ends a dance she was watching
     this.controls.show(true);
@@ -258,7 +274,7 @@ export class App {
 
   private goOn(tabbing: boolean): boolean {
     const at = document.activeElement;
-    if (at instanceof HTMLInputElement && at.type === 'text') return false;
+    if ((at instanceof HTMLInputElement && at.type === 'text') || at?.closest('.tafel')) return false;
     if (this.busy) return true;
     if (this.screen === 'laufsteg') return false;
     if (this.screen === 'umkleide' && !this.station) {
@@ -296,7 +312,10 @@ export class App {
       if (s) this.walker.target = { x: s.x, z: s.z };
     });
     addEventListener('keydown', e => {
-      const pose = POSES[+e.key - 1];
+      // a click may have moved the focus out of the dialog
+      if (e.key === 'Escape' && this.station && !this.dialog!.contains(e.target as Node)) this.dialog!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      if (e.repeat) return; // a held key strikes a pose once
+      const pose = e.ctrlKey || e.metaKey || e.altKey ? undefined : POSES[POSE_KEYS.indexOf(e.key.toLowerCase())];
       if (pose && this.screen === 'laufsteg' && !this.busy) this.perform(pose);
       if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.useStation();
     });
@@ -310,10 +329,19 @@ export class App {
       if (w.y > 0) {
         if (y === 0) { // only as she takes off: a dance tapped in the air goes on
           figure.play('springen');
+          this.sound.play('sprung');
           this.catwalk?.thrill();
         }
-      } else if (walking) figure.play('gehen');
+      } else if (walking) {
+        figure.play('gehen');
+        this.walked += Math.hypot(w.x - x, w.z - z);
+        if (this.walked > STEP) {
+          this.walked = 0;
+          this.sound.play('schritt');
+        }
+      }
       else if (figure.current === 'gehen' || figure.current === 'springen') figure.play('stehen');
+      if (y > 0 && w.y === 0) this.sound.play('landung');
       if (this.screen === 'umkleide') this.atStation(walking, arrived, dt);
     }
     if (this.station) {
@@ -326,7 +354,12 @@ export class App {
     figure.group.rotation.y = w.facing;
     if (dt > 0) figure.velocity.set((w.x - x) / dt, (w.y - y) / dt, (w.z - z) / dt);
     figure.update(dt);
+    if (figure.current !== this.marked) {
+      this.marked = figure.current;
+      for (const b of this.ui.querySelectorAll<HTMLElement>('[data-move]')) b.setAttribute('aria-pressed', String(b.dataset.move === this.marked));
+    }
     this.place.update(dt);
+    this.sound.clap(this.place !== this.catwalk ? 0 : this.catwalk.thrilled ? 1 : 0.3);
   }
 
   private atStation(walking: boolean, arrived: boolean, dt: number) {

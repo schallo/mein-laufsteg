@@ -48,6 +48,13 @@ function star(r: number, depth: number): BufferGeometry {
   return new ExtrudeGeometry(o, { depth, bevelEnabled: false });
 }
 
+/** The paper heart she holds in front of her. */
+export function heart(): BufferGeometry {
+  const o = new Outline().moveTo(0, -0.085);
+  for (const [x, y] of [[-0.085, 0.005], [-0.088, 0.045], [-0.06, 0.072], [-0.025, 0.066], [0, 0.036], [0.025, 0.066], [0.06, 0.072], [0.088, 0.045], [0.085, 0.005]]) o.lineTo(x, y);
+  return rigid(new ExtrudeGeometry(o, { depth: 0.022, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }).translate(0, 1.235, 0.32), 'brust');
+}
+
 function ballgown(): Garment {
   const zigzag = (amp: number, y0: number, y1: number) => (_a: number, i: number, y: number) => 1 + amp * ((y0 - y) / (y0 - y1)) * (i % 2 ? 1.2 : -1.2);
   const tier = (y0: number, y1: number, r0: number, r1: number, amp: number) => {
