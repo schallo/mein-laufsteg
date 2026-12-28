@@ -312,6 +312,9 @@ export class App {
       if (s) this.walker.target = { x: s.x, z: s.z };
     });
     addEventListener('keydown', e => {
+      // a click may have moved the focus out of the dialog
+      if (e.key === 'Escape' && this.station && !this.dialog!.contains(e.target as Node)) this.dialog!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      if (e.repeat) return; // a held key strikes a pose once
       const pose = e.ctrlKey || e.metaKey || e.altKey ? undefined : POSES[POSE_KEYS.indexOf(e.key.toLowerCase())];
       if (pose && this.screen === 'laufsteg' && !this.busy) this.perform(pose);
       if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.useStation();

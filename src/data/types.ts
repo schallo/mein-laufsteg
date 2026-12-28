@@ -42,8 +42,8 @@ export interface Piece {
   fits: ThemeId[];
   color: Hex;
   trim?: { label: string; color: Hex };
-  /** hair has to lie flat underneath */
-  flatHair?: boolean;
+  /** headwear: what the hair has to fit under, if not a crown */
+  hair?: 'hut' | 'kapuze';
   shape: Shape;
 }
 

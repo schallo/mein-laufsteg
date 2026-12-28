@@ -132,11 +132,11 @@ export class Figure {
     for (const mesh of this.props) mesh.visible = mesh.name === this.current;
     if (this.current === 'peace') this.regions.get('haende')!.visible = false;
 
-    const flat = this.worn.some(w => w.piece.flatHair);
-    const crowned = !flat && this.worn.some(w => w.piece.place === 'kopf');
-    const name = `haar-${this.look.hair}-${flat}${crowned ? '-krone' : ''}`;
+    const onHead = this.worn.find(w => w.piece.place === 'kopf')?.piece;
+    const fit = !onHead ? 'frei' : onHead.hair ?? 'krone';
+    const name = `haar-${this.look.hair}-${fit}`;
     if (!this.hair.has(name)) {
-      const mesh = this.bind(buildHair(this.look.hair, flat, crowned), this.hairPaper);
+      const mesh = this.bind(buildHair(this.look.hair, fit), this.hairPaper);
       mesh.name = name;
       this.hair.set(name, mesh);
     }

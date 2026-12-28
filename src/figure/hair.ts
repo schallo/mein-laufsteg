@@ -6,6 +6,9 @@ export type HairId =
   | 'lange-wellen' | 'glatt-und-lang' | 'bob' | 'pixie' | 'pferdeschwanz'
   | 'zwei-zoepfe' | 'dutt' | 'locken' | 'afro' | 'flechtzopf';
 
+/** What is on her head: nothing, a crown that presses the hair down on top, a hat with hair below the brim, or a hood around it all. */
+export type HairFit = 'frei' | 'krone' | 'hut' | 'kapuze';
+
 /** Points are measured from the base of the skull, as in the reference figure. */
 type P = [number, number, number];
 
@@ -122,13 +125,13 @@ export const HAIR: Style[] = [
     ...both([[0.13, 0.24, -0.05], [0.21, 0.1, -0.04], [0.19, 0.0, -0.04], [0.14, -0.05, -0.03]], 0.06),
     ...across.map(x => lock([[x * 0.8, 0.26, -0.1], [x * 1.1, 0.12, -0.18], [x * 1.1, 0.02, -0.17], [x * 0.95, -0.05, -0.12]], 0.06, 0.8)),
   ] },
-  { id: 'pixie', name: 'Pixie', thick: 0.21, underHat: shortUnderHat, open: () => [
+  { id: 'pixie', name: 'Pixie', thick: 0.21, underHat: shortUnderHat, open: crowned => [
     lock([[0.09, 0.335, 0.05], [0.02, 0.325, 0.14], [-0.08, 0.27, 0.158], [-0.155, 0.2, 0.115]], 0.055, 0.55),
     lock([[0.1, 0.33, 0.02], [0.0, 0.345, 0.1], [-0.11, 0.3, 0.11], [-0.18, 0.18, 0.07]], 0.05, 0.6),
     lock([[0.07, 0.335, 0.06], [0.12, 0.3, 0.11], [0.16, 0.23, 0.1], [0.175, 0.16, 0.07]], 0.036, 0.6),
     ...both([[0.15, 0.24, 0.03], [0.185, 0.17, 0.045], [0.178, 0.09, 0.05]], 0.032, 0.6),
     ...both([[0.12, 0.3, -0.05], [0.185, 0.2, -0.04], [0.17, 0.09, -0.04]], 0.045, 0.7),
-    ...across.map((x, i) => lock([[x * 0.6, 0.35, i % 2 ? -0.02 : 0], [x * 0.95, 0.27, -0.14], [x * 0.95, 0.12, -0.165], [x * 0.75, 0.03, -0.12]], 0.044, 0.7)),
+    ...across.map((x, i) => lock([[x * 0.6, crowned ? 0.3 : 0.35, i % 2 ? -0.02 : 0], [x * 0.95, crowned ? 0.23 : 0.27, crowned ? -0.13 : -0.14], [x * 0.95, 0.12, -0.165], [x * 0.75, 0.03, -0.12]], 0.044, 0.7)),
   ] },
   { id: 'pferdeschwanz', name: 'Pferdeschwanz', thick: 0.2, open: () => [
     ...COMBED(),
@@ -200,8 +203,10 @@ export const HAIR: Style[] = [
   ], underHat: () => [...shortUnderHat(), braid(SHOULDER_BRAID, 0.04)] },
 ];
 
-/** `flat`: lies close to the head, for hats. `crowned`: only pressed down on top, where a crown sits. */
-export function buildHair(id: HairId, flat: boolean, crowned = false): BufferGeometry {
+export function buildHair(id: HairId, fit: HairFit): BufferGeometry {
   const style = HAIR.find(h => h.id === id)!;
-  return merge([cap(flat ? 0.19 : style.thick, flat ? 0.19 : crowned ? Math.min(0.27, style.thick) : undefined), ...(flat ? style.underHat() : style.open(crowned))]);
+  if (fit === 'kapuze') return cap(0.19); // the rest is tucked in
+  if (fit === 'hut') return merge([cap(0.19), ...style.underHat()]);
+  const crowned = fit === 'krone';
+  return merge([cap(style.thick, crowned ? Math.min(0.27, style.thick) : undefined), ...style.open(crowned)]);
 }

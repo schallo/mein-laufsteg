@@ -213,11 +213,24 @@ test('sets music and sounds on every screen', async ({ page }) => {
   await press(page, 'Öffnen');
   await press(page, 'Ton');
   await expect(music).toBeVisible();
+  // space and Escape close the panel first, not the closet behind it
+  await page.keyboard.press('Space');
+  await expect(music).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeVisible();
   await press(page, 'Ton');
-  await press(page, 'Zurück');
+  await page.keyboard.press('Escape');
+  await expect(music).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await reachCatwalk(page);
   await press(page, 'Ton');
-  await expect(music).toBeVisible();
+  // switched on again at 0, there is something to hear
+  await music.fill('0');
+  const on = page.getByRole('checkbox', { name: 'Musik' });
+  await on.uncheck();
+  await on.check();
+  await expect(music).toHaveValue('0.7');
 });
 
 test('strikes poses with the keys', async ({ page }) => {
@@ -228,6 +241,13 @@ test('strikes poses with the keys', async ({ page }) => {
     await page.keyboard.press(key);
     await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
+  // repeats of a held key do not strike a pose again and again
+  const struck = await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { key: '1', repeat: true }));
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() =>
+      done(document.querySelector('[data-move=winken]')!.getAttribute('aria-pressed')))));
+  });
+  expect(struck).toBe('false');
   await page.keyboard.press('ArrowDown', { delay: 200 });
   await expect(page.getByRole('button', { name: 'Schulterblick', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });

@@ -80,6 +80,6 @@ export function headThumbnail(key: string, look: Look, part_?: 'augen' | 'mund')
     const face = new Face();
     face.paint(features, hairColor);
     const patch = new Mesh(facePatch(), new MeshLambertMaterial({ map: face.texture, transparent: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
-    return new Group().add(part(buildBody().find(b => b.region === 'kopf')!.geometry, skin), patch, part(buildHair(hair, false), hairColor));
+    return new Group().add(part(buildBody().find(b => b.region === 'kopf')!.geometry, skin), patch, part(buildHair(hair, 'frei'), hairColor));
   }, part_ && (part_ === 'augen' ? EYES_AND_BROWS : MOUTH));
 }
