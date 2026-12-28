@@ -13,6 +13,8 @@ const GOLD = '#f5b93a';
 const PINK = '#f7739f';
 const LIGHT = '#ffe2a0';
 const CROWD: Hex[] = ['#2a7f8b', '#2f847c', '#386f9b'];
+/** pieces of confetti: always, and with five stars */
+const [SOME, LOTS] = [110, 420];
 const CONFETTI: Hex[] = ['#e8437f', GOLD, '#ffd9e4', PINK, '#5fd3ff'];
 const [ARCH_Y, ARCH_Z, ARCH_R] = [1.25, -3.6, 1.55];
 
@@ -111,22 +113,30 @@ export class Catwalk implements PlaceView {
     });
     this.scene.add(bodies, heads, this.arms);
 
-    this.pieces = Array.from({ length: 110 }, () => ({ x: (rnd() - 0.5) * 5, y: rnd() * 3.6, z: -3.4 + rnd() * 5.4, spin: rnd() * 6 }))
-      .map(c => (Math.abs(c.x) < 0.75 ? { ...c, x: c.x + Math.sign(c.x) * 0.75 } : c)); // not in front of her
+    this.pieces = Array.from({ length: LOTS }, () => ({ x: (rnd() - 0.5) * 5, y: rnd() * 3.6, z: -3.4 + rnd() * 5.4, spin: rnd() * 6 }))
+      .map((c, i) => (i < SOME && Math.abs(c.x) < 0.75 ? { ...c, x: c.x + Math.sign(c.x) * 0.75 } : c)); // not in front of her
     this.confetti = many(new TetrahedronGeometry(0.035), flat(), this.pieces.map((_, i) => CONFETTI[i % CONFETTI.length]));
+    this.confetti.count = SOME;
     this.scene.add(this.confetti);
   }
 
   /** She comes in: the curtain is closed and opens. */
   enter() {
     this.open = 0;
-    this.thrilled = this.time + 3;
+    this.confetti.count = SOME;
+    this.thrill();
     this.rig.cut();
   }
 
   /** The guests clap faster for a moment. */
   thrill() {
     this.thrilled = this.time + 3;
+  }
+
+  /** Long applause for the rating, and a rain of confetti for five stars. */
+  celebrate(fiveStars: boolean) {
+    this.thrilled = this.time + 8;
+    if (fiveStars) this.confetti.count = LOTS;
   }
 
   update(dt: number) {
@@ -152,7 +162,7 @@ export class Catwalk implements PlaceView {
     this.arms.instanceMatrix.needsUpdate = true;
 
     this.pieces.forEach((c, i) => {
-      c.y -= dt * 0.16;
+      c.y -= dt * (this.confetti.count === LOTS ? 0.5 : 0.16);
       if (c.y < -0.5) c.y = 3.6;
       c.spin += dt;
       arm.position.set(c.x, c.y, c.z);

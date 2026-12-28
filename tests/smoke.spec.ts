@@ -106,3 +106,44 @@ test('performs on the catwalk', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Musik an', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zur Bewertung', exact: true })).toBeVisible();
 });
+
+test('plays a full round and starts the next', async ({ page }) => {
+  await enterRoom(page);
+  const theme = await page.locator('.thema').innerText();
+  await walk(page, 'ArrowUp', 'Öffnen');
+  await press(page, 'Öffnen');
+  await press(page, 'T-Shirt');
+  await press(page, 'Zurück');
+  await reachCatwalk(page);
+  await press(page, 'Tänze');
+  await press(page, 'Floss');
+  await page.getByRole('button', { name: 'Zur Bewertung' }).dblclick();
+
+  const stars = page.getByRole('img', { name: /^[1-5] von 5 Sternen$/ });
+  await expect(stars).toBeVisible();
+  const shown = parseInt((await stars.getAttribute('aria-label'))!);
+  const bonus = theme === 'Geist' ? 2 : 0;
+  await expect(page.getByText('Passender Tanz! +2 Sterne')).toHaveCount(bonus ? 1 : 0);
+  const total = shown + bonus;
+  await expect(page.getByText(`Du hast jetzt ${total} ${total === 1 ? 'Stern' : 'Sterne'}`, { exact: true })).toBeVisible();
+
+  await press(page, 'Neue Runde');
+  const next = page.getByRole('heading', { level: 1 });
+  await expect(next).toBeVisible();
+  await expect(next).not.toHaveText(theme);
+  await press(page, "Los geht's!");
+  await expect(next).toHaveCount(0);
+  await walk(page, 'ArrowUp', 'Öffnen');
+  await press(page, 'Öffnen');
+  await expect(page.getByRole('button', { name: 'T-Shirt', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('nothing worn still gets a kind result', async ({ page }) => {
+  await enterRoom(page);
+  await reachCatwalk(page);
+  await press(page, 'Zur Bewertung');
+  await expect(page.getByRole('img', { name: '1 von 5 Sternen' })).toBeVisible();
+  await expect(page.locator('.lob')).toHaveText(/\S{3,}/);
+  await expect(page.locator('.tipp')).toHaveText(/\S{3,}/);
+  await expect(page.getByText('Du hast jetzt 1 Stern', { exact: true })).toBeVisible();
+});

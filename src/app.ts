@@ -6,11 +6,12 @@ import { Figure, FIRST_LOOK, type Look } from './figure/figure';
 import { POSES } from './figure/moves';
 import { createPicker } from './logic/comment';
 import { emptyOutfit, type Outfit } from './logic/outfit';
-import { nextTheme, type Round } from './logic/round';
+import { finish, nextTheme, type Round } from './logic/round';
 import { Savings } from './logic/savings';
 import { button, h } from './ui/dom';
 import { Controls } from './ui/controls';
 import { performance as performanceButtons } from './ui/performance';
+import { showStars } from './ui/screens';
 import { openStation } from './ui/station';
 import { openTanzecke } from './ui/tanzecke';
 import type { PlaceView, Shot } from './world/camera';
@@ -99,12 +100,28 @@ export class App {
     if (screen === 'thema') this.showTheme();
     if (screen === 'umkleide') this.enterRoom();
     if (screen === 'laufsteg') this.enterCatwalk();
-    else this.song.stop();
+    if (screen === 'sterne') this.showRating();
+    if (screen !== 'laufsteg' && screen !== 'sterne') this.song.stop();
     this.controls.show(screen === 'umkleide' || screen === 'laufsteg');
-    this.ui.querySelector<HTMLElement>('.karte button')?.focus({ preventScroll: true });
+    this.ui.querySelector<HTMLElement>('.bewertung, .karte button')?.focus({ preventScroll: true });
+  }
+
+  /** She stays on the catwalk, the rating appears beside her. */
+  private showRating() {
+    const result = finish(this.round, this.savings, this.pick);
+    Object.assign(this.walker, { y: 0, vy: 0, facing: 0, target: undefined });
+    this.figure.play('siegerpose', true);
+    this.catwalk?.celebrate(result.rating.stars === 5);
+    this.ui.append(showStars(result, () => this.go('thema')));
   }
 
   private showTheme() {
+    if (this.round.result) {
+      // a new round: the clothes come off, hair and skin stay
+      this.round = { theme: nextTheme(this.round.theme, Math.random), outfit: emptyOutfit() };
+      this.figure.wear(this.round.outfit);
+    }
+    this.standInRoom();
     const name = h('h1', { aria: { live: 'polite' } }, this.round.theme.name);
     this.ui.append(h('main', { class: 'karte' },
       h('p', {}, 'Dein Thema'), name,
@@ -147,10 +164,14 @@ export class App {
     this.song.setOn(on);
   }
 
-  private enterRoom() {
+  private standInRoom() {
     this.moveTo(this.room, AREA);
     Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing: 0, target: undefined });
     this.figure.play('stehen');
+  }
+
+  private enterRoom() {
+    this.standInRoom();
     this.act.className = 'gross';
     this.act.hidden = true;
     this.ui.append(h('p', { class: 'thema' }, this.round.theme.name), h('div', { class: 'unten' }, this.act));
