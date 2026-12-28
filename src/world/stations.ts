@@ -20,5 +20,5 @@ export const STATIONS: { id: StationId; name: string; x: number; z: number; faci
 export function nearest(x: number, z: number) {
   const away = (s: { x: number; z: number }) => Math.hypot(s.x - x, s.z - z);
   const best = STATIONS.reduce((a, b) => (away(b) < away(a) ? b : a));
-  return away(best) <= 0.6 ? best : undefined;
+  return away(best) <= 0.65 ? best : undefined;
 }

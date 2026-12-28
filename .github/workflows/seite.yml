@@ -24,16 +24,19 @@ jobs:
       - run: npm test
 
   smoke:
+    strategy:
+      matrix:
+        browser: [chromium, webkit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npm run smoke
-      - if: github.ref == 'refs/heads/main'
+      - run: npm run smoke -- --project ${{ matrix.browser }}
+      - if: github.ref == 'refs/heads/main' && matrix.browser == 'chromium'
         uses: actions/upload-pages-artifact@v5
         with: { path: dist }
 

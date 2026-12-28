@@ -82,3 +82,5 @@ test.each(STATIONS)('$name can be reached and is the nearest station there', s =
 });
 
 test('nothing is near in the middle of the room', () => expect(nearest(0, 0)).toBeUndefined());
+
+test('the corner beside the Tanzecke still belongs to it', () => expect(nearest(ROOM.minX, ROOM.maxZ)?.id).toBe('tanzecke'));

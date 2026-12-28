@@ -14,13 +14,14 @@ const test = base.extend<{ page: Page }>({
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
-/** Walks in short steps and looks after each one, so a slow computer does not make her run past the goal. */
+/** Walks in steps of a few pictures and looks after each one. If a slow computer made her run past the goal, she turns back. */
 async function walk(page: Page, keys: string[], until: string) {
   const goal = page.getByRole('button', { name: until, exact: true });
-  for (let i = 0; i < 40 && !(await goal.isVisible()); i++) {
-    for (const key of keys) await page.keyboard.down(key);
-    await page.waitForTimeout(200);
-    for (const key of keys) await page.keyboard.up(key);
+  for (let i = 0; i < 400 && !(await goal.isVisible()); i++) {
+    const now = i % 200 < 120 ? keys : ['ArrowUp'];
+    for (const key of now) await page.keyboard.down(key);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    for (const key of now) await page.keyboard.up(key);
   }
   await expect(goal).toBeVisible();
 }
