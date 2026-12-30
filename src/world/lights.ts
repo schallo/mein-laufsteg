@@ -23,7 +23,10 @@ export function addLights(scene: Scene): DirectionalLight {
   rim.position.set(-3, 1, 1);
   const front = new DirectionalLight('#fff4ee', 0.8);
   front.position.set(-1.2, 0.9, 5);
-  scene.add(sun, sun.target, rim, front);
+  // she is seen from behind most of the time
+  const back = new DirectionalLight('#fff0e4', 1);
+  back.position.set(1.4, 1.6, -4);
+  scene.add(sun, sun.target, rim, front, back);
   return sun;
 }
 

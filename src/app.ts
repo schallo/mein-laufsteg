@@ -15,7 +15,7 @@ import { showStars } from './ui/screens';
 import { soundPanel } from './ui/sound-panel';
 import { openStation } from './ui/station';
 import { openTanzecke } from './ui/tanzecke';
-import type { PlaceView, Shot } from './world/camera';
+import { fromCamera, type PlaceView, type Shot } from './world/camera';
 import { Catwalk, CATWALK } from './world/catwalk';
 import { createRenderer } from './world/lights';
 import { Room } from './world/room';
@@ -28,6 +28,8 @@ const FADE = 300;
 const POSE_KEYS = [...'1234567890qe'];
 /** metres from one footstep to the next */
 const STEP = 0.63;
+/** how fast the camera swings behind her, radians per second: gently on the narrow catwalk */
+const SWING = { umkleide: 1.9, laufsteg: 0.5 };
 
 /** Owns the figure, the round and the screen she is on. */
 export class App {
@@ -56,6 +58,8 @@ export class App {
   /** the open station: where she stands meanwhile and which way she is turned */
   private station?: { x: number; z: number; facing: number };
   private dialog?: HTMLElement;
+  /** she turns to the guests to show something */
+  private presenting = false;
   /** the move whose button is marked */
   private marked: MoveId = '';
   private act = button('', () => this.useStation());
@@ -129,7 +133,8 @@ export class App {
   /** She stays on the catwalk, the rating appears beside her. */
   private showRating() {
     const result = finish(this.round, this.savings, this.pick);
-    Object.assign(this.walker, { y: 0, vy: 0, facing: 0, target: undefined });
+    Object.assign(this.walker, { y: 0, vy: 0, target: undefined });
+    this.present();
     this.figure.play('siegerpose', true);
     this.catwalk?.celebrate(result.rating.stars === 5);
     for (let i = 0; i < result.rating.stars; i++) this.sound.play('stern', 0.4 + i * 0.5); // as they appear
@@ -156,18 +161,19 @@ export class App {
   }
 
   /** Brings her to one of the two places; only that one is drawn. */
-  private moveTo(place: PlaceView, area: Area) {
+  private moveTo(place: PlaceView, area: Area, yaw: number) {
     this.place = place;
     this.area = area;
     this.figure.pace = area.speed;
     place.scene.add(this.figure.group);
+    this.presenting = false;
+    place.rig.cut(yaw);
     this.resize();
-    place.rig.cut();
   }
 
   private enterCatwalk() {
     this.catwalk ??= new Catwalk(this.walker);
-    this.moveTo(this.catwalk, CATWALK);
+    this.moveTo(this.catwalk, CATWALK, 0);
     Object.assign(this.walker, { x: 0, z: -4.4, y: 0, vy: 0, facing: 0, target: { x: 0, z: -2.6 } }); // steps out through the curtain
     this.figure.play('stehen');
     this.catwalk.enter();
@@ -177,10 +183,17 @@ export class App {
   /** A pose or a dance on the catwalk. */
   perform(id: MoveId) {
     this.walker.target = undefined;
+    this.present();
     this.figure.play(id, true);
     this.sound.play('pose');
     this.catwalk?.thrill();
     if (DANCES.some(d => d.id === id)) this.round.lastDance = id;
+  }
+
+  /** She faces the guests and the camera comes round to the front, so everyone sees the outfit. */
+  private present() {
+    this.presenting = true;
+    this.catwalk?.rig.turnTo(Math.PI);
   }
 
   setVolume(which: 'music' | 'sounds', volume: Volume) {
@@ -188,15 +201,16 @@ export class App {
     this.sound.setVolume(which, volume);
   }
 
-  private standInRoom() {
+  /** The camera looks at the closets. `facing`: she looks the same way, or at the player. */
+  private standInRoom(facing = 0) {
     this.room.setTheme(this.round.theme.id);
-    this.moveTo(this.room, AREA);
-    Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing: 0, target: undefined });
+    this.moveTo(this.room, AREA, Math.PI);
+    Object.assign(this.walker, { x: 0, z: 0, y: 0, vy: 0, facing, target: undefined });
     this.figure.play('stehen');
   }
 
   private enterRoom() {
-    this.standInRoom();
+    this.standInRoom(Math.PI);
     this.act.className = 'gross';
     this.act.hidden = true;
     this.ui.append(h('p', { class: 'thema' }, this.round.theme.name), h('div', { class: 'unten' }, this.act));
@@ -242,6 +256,8 @@ export class App {
     this.root.classList.remove('offen');
     if (this.room.setOpen()) this.sound.play('schrank');
     this.room.shot = undefined;
+    const s = nearest(this.walker.x, this.walker.z);
+    if (s) this.room.rig.cut(s.facing, true); // behind her again, looking at the furniture
     this.figure.play('stehen'); // ends a dance she was watching
     this.controls.show(true);
     this.act.hidden = false;
@@ -298,7 +314,10 @@ export class App {
     });
     this.canvas.addEventListener('pointermove', e => {
       // at a station, dragging turns her around
-      if (down && this.station) this.station.facing += (e.movementX / this.canvas.clientWidth) * 5;
+      if (!down) return;
+      const by = (e.movementX / this.canvas.clientWidth) * 5;
+      if (this.station) this.station.facing += by;
+      else if (this.screen === 'umkleide' || this.screen === 'laufsteg') this.place.rig.look(by * 0.7); // otherwise the player looks around
     });
     this.canvas.addEventListener('pointercancel', () => { down = undefined; });
     this.canvas.addEventListener('pointerup', e => {
@@ -325,7 +344,11 @@ export class App {
     const { walker: w, figure } = this;
     const [x, y, z] = [w.x, w.y, w.z];
     if ((this.screen === 'umkleide' || this.screen === 'laufsteg') && !this.station) {
-      const { walking, arrived } = step(w, this.controls.input, dt, this.area);
+      const { walking, arrived } = step(w, fromCamera(this.controls.input, this.place.rig.yaw), dt, this.area);
+      if (walking) {
+        this.presenting = false;
+        this.place.rig.trail(w.facing, SWING[this.screen], dt);
+      }
       if (w.y > 0) {
         if (y === 0) { // only as she takes off: a dance tapped in the air goes on
           figure.play('springen');
@@ -350,6 +373,7 @@ export class App {
       w.z += (this.station.z - w.z) * k;
       w.facing = turn(w.facing, this.station.facing, k);
     }
+    if (this.presenting) w.facing = turn(w.facing, 0, 1 - Math.exp(-8 * dt));
     figure.group.position.set(w.x, w.y, w.z);
     figure.group.rotation.y = w.facing;
     if (dt > 0) figure.velocity.set((w.x - x) / dt, (w.y - y) / dt, (w.z - z) / dt);
@@ -359,6 +383,7 @@ export class App {
       for (const b of this.ui.querySelectorAll<HTMLElement>('[data-move]')) b.setAttribute('aria-pressed', String(b.dataset.move === this.marked));
     }
     this.place.update(dt);
+    figure.group.visible = !this.place.rig.inside;
     this.sound.clap(this.place !== this.catwalk ? 0 : this.catwalk.thrilled ? 1 : 0.3);
   }
 

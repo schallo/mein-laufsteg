@@ -5,8 +5,8 @@ export type StationId = 'kleider' | 'oberteile' | 'hosen' | 'schuhe' | 'accessoi
 /** Where she can walk in the dressing room. */
 export const AREA: Area = { minX: -6.4, maxX: 6.4, minZ: -8.3, maxZ: 5.4, speed: 2.8 };
 
-/** distance of the side walls and of the back wall from the middle */
-export const [SIDE, BACK] = [7, 9];
+/** distance of the side walls, the back wall and the front wall from the middle */
+export const [SIDE, BACK, FRONT] = [7, 9, 9.4];
 
 /** Everything stands along the walls, so the straight way to it is always free. `facing`: towards the furniture. */
 export const STATIONS: { id: StationId; name: string; x: number; z: number; facing: number }[] = [

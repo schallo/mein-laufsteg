@@ -14,16 +14,27 @@ const test = base.extend<{ page: Page }>({
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
-/** Walks in steps of a few pictures and looks after each one. If a slow computer made her run past the goal, she turns back. */
-async function walk(page: Page, keys: string[], until: string) {
-  const goal = page.getByRole('button', { name: until, exact: true });
-  for (let i = 0; i < 800 && !(await goal.isVisible()); i++) {
-    const now = i % 400 < 300 ? keys : ['ArrowUp'];
+type Goal = 'oberteile' | 'accessoires' | 'schminktisch' | 'tanzecke' | 'tuer';
+const PLACES: Record<Goal, [number, number]> = { oberteile: [0, -8.3], accessoires: [-6.4, 0], schminktisch: [-6.4, -4.8], tanzecke: [-6.4, 4.6], tuer: [6.4, 4.6] };
+const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
+
+/** Walks like a player: looks at the picture, presses the keys that lead there, and looks again. */
+async function walk(page: Page, to: Goal, keys = ARROWS) {
+  const near = 0.6;
+  for (let i = 0; i < 600; i++) {
+    const way = await page.evaluate(([x, z]) => {
+      const { walker, room } = (window as unknown as { app: { walker: { x: number; z: number }; room: { rig: { yaw: number } } } }).app;
+      const [dx, dz] = [x - walker.x, z - walker.z];
+      return { far: Math.hypot(dx, dz), right: room.rig.yaw - Math.atan2(dx, dz) };
+    }, PLACES[to]);
+    if (way.far < near) break;
+    const [up, right] = [Math.cos(way.right), Math.sin(way.right)];
+    const now = [up > 0.38 && keys[0], right > 0.38 && keys[1], up < -0.38 && keys[2], right < -0.38 && keys[3]].filter(k => k !== false);
     for (const key of now) await page.keyboard.down(key);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     for (const key of now) await page.keyboard.up(key);
   }
-  await expect(goal).toBeVisible();
+  await expect(page.getByRole('button', { name: to === 'tuer' ? 'Zum Laufsteg' : 'Öffnen', exact: true })).toBeVisible();
 }
 
 async function enterRoom(page: Page) {
@@ -35,7 +46,7 @@ async function enterRoom(page: Page) {
 
 test('dresses the figure', async ({ page }) => {
   await enterRoom(page);
-  await walk(page, ['ArrowUp'], 'Öffnen');
+  await walk(page, 'oberteile');
   await press(page, 'Öffnen');
   const shirt = page.getByRole('button', { name: 'T-Shirt', exact: true });
   await expect(page.getByRole('button', { name: 'Farbe', exact: true })).toBeDisabled();
@@ -60,7 +71,7 @@ async function openTanzecke(page: Page, stars: number) {
 }
 
 async function reachTanzecke(page: Page) {
-  await walk(page, ['ArrowDown', 'ArrowLeft'], 'Öffnen');
+  await walk(page, 'tanzecke');
   await press(page, 'Öffnen');
 }
 
@@ -88,7 +99,7 @@ test('shows what is missing', async ({ page }) => {
 });
 
 async function reachCatwalk(page: Page) {
-  await walk(page, ['ArrowDown', 'ArrowRight'], 'Zum Laufsteg');
+  await walk(page, 'tuer');
   await press(page, 'Zum Laufsteg');
 }
 
@@ -107,7 +118,7 @@ test('performs on the catwalk', async ({ page }) => {
 test('plays a full round and starts the next', async ({ page }) => {
   await enterRoom(page);
   const theme = await page.locator('.thema').innerText();
-  await walk(page, ['ArrowUp'], 'Öffnen');
+  await walk(page, 'oberteile');
   await press(page, 'Öffnen');
   await press(page, 'T-Shirt');
   await press(page, 'Zurück');
@@ -130,7 +141,7 @@ test('plays a full round and starts the next', async ({ page }) => {
   await expect(next).not.toHaveText(theme);
   await press(page, "Los geht's!");
   await expect(next).toHaveCount(0);
-  await walk(page, ['ArrowUp'], 'Öffnen');
+  await walk(page, 'oberteile');
   await press(page, 'Öffnen');
   await expect(page.getByRole('button', { name: 'T-Shirt', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -160,15 +171,14 @@ test('greets her by the name she typed', async ({ page }) => {
 });
 
 test('walks with W, A, S and D as well', async ({ page }) => {
-  for (const [keys, goal] of [[['s', 'd'], 'Zum Laufsteg'], [['w'], 'Öffnen'], [['A'], 'Öffnen']] as const) {
-    await enterRoom(page);
-    await walk(page, [...keys], goal);
-  }
+  await enterRoom(page);
+  await walk(page, 'accessoires', ['w', 'd', 's', 'a']);
+  await walk(page, 'tuer', ['W', 'D', 'S', 'A']);
 });
 
 test('the space bar opens and goes on', async ({ page }) => {
   await enterRoom(page);
-  await walk(page, ['w'], 'Öffnen');
+  await walk(page, 'oberteile');
   const shirt = page.getByRole('button', { name: 'T-Shirt', exact: true });
   await page.keyboard.press('Space');
   await shirt.click();
@@ -209,7 +219,7 @@ test('sets music and sounds on every screen', async ({ page }) => {
   await press(page, 'Ton');
   await expect(music).toBeHidden();
 
-  await walk(page, ['ArrowUp'], 'Öffnen');
+  await walk(page, 'oberteile');
   await press(page, 'Öffnen');
   await press(page, 'Ton');
   await expect(music).toBeVisible();
@@ -255,11 +265,8 @@ test('strikes poses with the keys', async ({ page }) => {
 
 test('changes face and make-up', async ({ page }) => {
   await enterRoom(page);
-  const open = page.getByRole('button', { name: 'Öffnen', exact: true });
-  await walk(page, ['ArrowLeft'], 'Öffnen'); // the accessories; the dressing table is further back
-  for (let i = 0; i < 300 && (await open.isVisible()); i++) await page.keyboard.press('ArrowUp', { delay: 30 });
-  await walk(page, ['ArrowUp'], 'Öffnen');
-  await open.click();
+  await walk(page, 'schminktisch');
+  await press(page, 'Öffnen');
   await expect(page.getByRole('heading', { name: 'Schminktisch' })).toBeVisible();
   await press(page, 'Afro');
   await expect(page.getByRole('button', { name: 'Afro', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -285,4 +292,22 @@ test('changes face and make-up', async ({ page }) => {
   await press(page, 'Öffnen');
   await press(page, 'Gesicht');
   await expect(cat).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the camera follows behind her and comes to the front for a pose', async ({ page }) => {
+  await enterRoom(page);
+  /** 1: seen from behind, -1: from the front */
+  const behind = (place: 'room' | 'catwalk') => page.evaluate(p => {
+    const { app } = window as unknown as { app: Record<string, { facing: number; rig: { yaw: number } }> };
+    return Math.cos(app.walker.facing - app[p].rig.yaw);
+  }, place);
+  expect(await behind('room')).toBeCloseTo(1);
+  await page.keyboard.down('ArrowLeft');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { app: { room: { rig: { yaw: number } } } }).app.room.rig.yaw)).toBeGreaterThan(Math.PI + 0.5);
+  await page.keyboard.up('ArrowLeft');
+  await reachCatwalk(page);
+  await expect(page.getByRole('button', { name: 'Siegerpose', exact: true })).toBeVisible();
+  await expect.poll(() => behind('catwalk')).toBeGreaterThan(0.95);
+  await press(page, 'Siegerpose');
+  await expect.poll(() => behind('catwalk')).toBeLessThan(-0.95);
 });

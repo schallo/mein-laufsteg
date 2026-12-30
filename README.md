@@ -16,6 +16,7 @@ Ein ruhiges Anzieh- und Laufsteg-Spiel in 3D für den Browser. Du bekommst ein T
 | Weiter im Menü | Leertaste | rosa Knopf |
 | Springen | Leertaste (wo es nichts zu öffnen gibt) | Knopf rechts unten |
 | Schrank öffnen | Leertaste, Enter oder „Öffnen“ | „Öffnen“ oder Schrank antippen |
+| Umsehen | mit der Maus ziehen | mit dem Finger ziehen |
 | Figur drehen (am Schrank) | mit der Maus ziehen | mit dem Finger ziehen |
 | Posen | Tasten 1 bis 9, 0, Q und E | Knöpfe |
 | Musik und Geräusche | Knopf ♪ oben rechts | Knopf ♪ oben rechts |

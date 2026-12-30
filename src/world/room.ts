@@ -1,9 +1,9 @@
 import { Box3, BoxGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, type Mesh, PlaneGeometry, type Ray, Scene, type Sprite, Vector3 } from 'three';
 import { Builder, dice, sign } from './build';
-import { Rig, type PlaceView, type Shot } from './camera';
+import { type Bounds, Rig, type PlaceView, type Shot } from './camera';
 import { decorate } from './decor';
 import { addLights } from './lights';
-import { AREA, BACK, SIDE, STATIONS, type StationId } from './stations';
+import { AREA, BACK, FRONT, SIDE, STATIONS, type StationId } from './stations';
 import type { ThemeId } from '../data/types';
 import type { Walker } from './walker';
 
@@ -21,6 +21,9 @@ const atSide = (s: { x: number }) => Math.abs(s.x) === AREA.maxX;
 /** heights of the signs that do not hang above a closet */
 const SIGN: Partial<Record<StationId, number>> = { schuhe: 2.1, schminktisch: 2.0, accessoires: 2.12, tanzecke: 2.25 };
 
+/** the camera stays clear of the walls and closets */
+const CAMERA: Bounds = { minX: 0.5 - SIDE, maxX: SIDE - 0.5, minZ: 0.9 - BACK, maxZ: FRONT - 0.4 };
+
 const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
 
 /** The dressing room. Neutral colours only: nothing here may hint at a theme. */
@@ -31,10 +34,12 @@ export class Room implements PlaceView {
   shot?: Shot;
   private sun = addLights(this.scene);
   private decor = new Group();
+  /** the side of the room that station pictures are taken from */
+  private front: Mesh;
   private theme?: ThemeId;
   private doors = new Map<StationId, Group[]>();
   private open?: StationId;
-  private signs: { label: Sprite; atSide: boolean }[] = [];
+  private signs: { label: Sprite; atSide: boolean; y: number }[] = [];
   private touch = new Map<StationId, Box3>();
 
   constructor(private walker: Walker) {
@@ -66,17 +71,36 @@ export class Room implements PlaceView {
       for (const z of [-5, -1]) this.lamp(b.shift(k * 2.6, z));
     }
     this.scene.add(b.build());
+    this.front = this.lounge();
+    this.scene.add(this.front);
 
     for (const s of STATIONS) {
       const label = sign(s.name);
-      label.position.set(s.x, SIGN[s.id] ?? 2.45, s.z + (atSide(s) ? 0 : -0.2));
-      if (!atSide(s)) label.scale.multiplyScalar(2); // read from across the room
-      this.signs.push({ label, atSide: atSide(s) });
+      label.position.set(s.x, SIGN[s.id] ?? 2.28, s.z + (atSide(s) ? 0 : -0.2));
+      this.signs.push({ label, atSide: atSide(s), y: label.position.y });
       this.scene.add(label);
       const into = atSide(s) ? new Vector3(Math.sign(s.x) * 0.35, 0, 0) : new Vector3(0, 0, -0.35);
       const centre = new Vector3(s.x, 1.15, s.z).add(into);
       this.touch.set(s.id, new Box3().setFromCenterAndSize(centre, new Vector3(...(atSide(s) ? [0.6, 2.5, s.id === 'tuer' || s.id === 'tanzecke' ? 1.2 : 3.4] : [3.5, 2.5, 0.6]) as [number, number, number])));
     }
+  }
+
+  /** Benches, plants and windows on the side where she comes in. */
+  private lounge(): Mesh {
+    const b = new Builder();
+    const rnd = dice(19);
+    b.add(new PlaneGeometry(2 * SIDE, HIGH, 16, 9), WALL, [0, HIGH / 2, FRONT], Math.PI, () => (rnd() - 0.5) * 0.035);
+    for (const x of [-4.4, 0, 4.4]) {
+      b.add(box(2.3, 3.5, 0.08), LIGHT_WOOD, [x, 2.75, FRONT - 0.04]).add(box(2.06, 3.26, 0.1), GLASS, [x, 2.75, FRONT - 0.05]);
+      b.add(box(0.06, 3.3, 0.12), LIGHT_WOOD, [x, 2.75, FRONT - 0.06]).add(box(2.1, 0.06, 0.12), LIGHT_WOOD, [x, 3.1, FRONT - 0.06]);
+      b.add(box(2.7, 0.12, 0.5), LIGHT_WOOD, [x, 0.42, 6.15]).add(box(2.6, 0.12, 0.44), '#efe6da', [x, 0.52, 6.15]);
+      for (const k of [-1, 1]) b.add(box(0.1, 0.38, 0.42), WOOD, [x + k * 1.15, 0.19, 6.15]);
+    }
+    for (const k of [-1, 1]) {
+      this.plant(b.shift(k * 2.2, 6.15));
+      this.plant(b.shift(k * 2.2, FRONT - 0.4));
+    }
+    return b.build();
   }
 
   private closet(b: Builder, id: 'kleider' | 'oberteile' | 'hosen') {
@@ -205,12 +229,22 @@ export class Room implements PlaceView {
       hinge.rotation.y += (goal - hinge.rotation.y) * (1 - Math.exp(-7 * dt));
     });
     const { x, z } = this.walker;
-    // along the sides only the signs next to her, otherwise they cover each other
-    for (const { label, atSide } of this.signs) label.visible = !this.shot && (!atSide || Math.abs(label.position.z - z) < 1.9);
+    const looks = Math.sin(this.rig.yaw);
+    const eye = this.rig.camera.position;
+    for (const { label, atSide, y } of this.signs) {
+      // from afar bigger, and higher so that her head does not hide it
+      const away = Math.min(1, Math.max(0, (Math.hypot(label.position.x - eye.x, label.position.z - eye.z) - 3) / 5));
+      label.position.y = y + 0.45 * away;
+      label.scale.set(0.96, 0.21, 1).multiplyScalar(1 + 1.1 * away);
+      // seen along the wall they would cover each other: then only the ones next to her
+      const ahead = atSide && looks * Math.sign(label.position.x) > 0.6;
+      label.visible = !this.shot && (!atSide || ahead || Math.hypot(label.position.x - x, label.position.z - z) < 2.6);
+    }
+    this.front.visible = !this.shot;
     this.sun.position.set(x + 2.4, 3.6, z + 3.2);
     this.sun.target.position.set(x, 0.6, z);
-    // stop before the walls, so the picture shows the room and not what is behind them
-    const side = SIDE - (this.rig.camera.aspect < 1 ? 1.4 : 3);
-    this.rig.show(this.shot ?? { x: Math.max(-side, Math.min(side, x)), y: 1.35, z, height: 4.2, width: 2.6 }, dt);
+    if (this.shot) return this.rig.show(this.shot, dt);
+    const phone = this.rig.camera.aspect < 1;
+    this.rig.follow({ x, y: phone ? 1.05 : 1.2, z, far: phone ? 3.3 : 2.9, fov: phone ? 58 : 48, beside: phone ? 0.12 : 0.4, dodge: true, bounds: CAMERA }, dt);
   }
 }

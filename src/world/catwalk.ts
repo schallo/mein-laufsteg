@@ -1,12 +1,15 @@
 import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, TetrahedronGeometry, TorusGeometry } from 'three';
 import type { Hex } from '../data/types';
 import { Builder, dice } from './build';
-import { Rig, type PlaceView } from './camera';
+import { type Bounds, Rig, type PlaceView } from './camera';
 import { addLights } from './lights';
 import type { Area, Walker } from './walker';
 
 /** Where she can walk; the edge of the catwalk is at 0.85. */
 export const CATWALK: Area = { minX: -0.6, maxX: 0.6, minZ: -4.5, maxZ: 1.5, speed: 2 };
+
+/** between the backdrop and the last rows */
+const CAMERA: Bounds = { minX: -4, maxX: 4, minZ: -5.9, maxZ: 6.2 };
 
 const WALL = '#2b8a8f';
 const GOLD = '#f5b93a';
@@ -58,6 +61,12 @@ export class Catwalk implements PlaceView {
     const p = back.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 4.1 + p.getY(i) * 2.3) * 0.25 + Math.cos(p.getY(i) * 3.7 + p.getX(i)) * 0.2);
     b.add(back, WALL, [0, 4.2, -6.6]);
+    // the other end of the hall, dark, so the guests stand out
+    const far = new PlaneGeometry(24, 11, 30, 9);
+    b.add(far, '#1d6a70', [0, 4.2, 12.5], Math.PI, () => (rnd() - 0.5) * 0.05);
+    for (const k of [-1, 1]) b.add(new PlaneGeometry(20, 11, 24, 9), '#1d6a70', [k * 9.5, 4.2, 3], (-k * Math.PI) / 2, () => (rnd() - 0.5) * 0.05);
+    // steps for the last rows
+    for (let row = 0; row < 3; row++) b.add(new BoxGeometry(14, 0.3, 1), '#164f55', [0, -0.45 + row * 0.3, 7.6 + row]);
     // arch
     const bow = (r: number) => new TorusGeometry(r, 0.075, 5, 24, Math.PI * 1.24).rotateZ(-Math.PI * 0.12);
     b.add(bow(ARCH_R), GOLD, [0, ARCH_Y, ARCH_Z]).add(bow(1.8), PINK, [0, ARCH_Y, ARCH_Z - 0.25]);
@@ -104,6 +113,16 @@ export class Catwalk implements PlaceView {
       this.guests.push({ at: o.matrix.clone(), speed: 0.8 + rnd() * 0.4, phase: rnd() * 7 });
       colors.push(CROWD[Math.floor(rnd() * CROWD.length)]);
     }
+    // more guests at the end: beside the catwalk, and rows on steps behind the camera's place
+    const seat = (x: number, y: number, z: number) => {
+      o.position.set(x + rnd() * 0.12, y + rnd() * 0.08, z + rnd() * 0.1);
+      o.rotation.set(0, Math.PI + Math.atan2(x, z + 1), 0);
+      o.updateMatrix();
+      this.guests.push({ at: o.matrix.clone(), speed: 0.8 + rnd() * 0.4, phase: rnd() * 7 });
+      colors.push(CROWD[Math.floor(rnd() * CROWD.length)]);
+    };
+    for (const k of [-1, 1]) for (let i = 0; i < 4; i++) seat(k * (1.45 + i * 0.55), 0, 2.7 + (i % 2) * 0.5);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 11; i++) seat((i - 5) * 0.75 + (row % 2) * 0.35, 0.1 + row * 0.3, 7.5 + row);
     const bodies = many(new SphereGeometry(0.19, 7, 5).scale(1, 1.9, 0.85).translate(0, -0.08, 0), flat(), colors);
     const heads = many(new IcosahedronGeometry(0.13, 1).translate(0, 0.38, 0), flat(), colors);
     this.arms = many(new ConeGeometry(0.045, 0.34, 5).rotateX(-Math.PI / 2).translate(0, 0, 0.17), flat(), colors.flatMap(c => [c, c]));
@@ -125,7 +144,7 @@ export class Catwalk implements PlaceView {
     this.open = 0;
     this.confetti.count = SOME;
     this.thrill();
-    this.rig.cut();
+    this.rig.cut(0); // behind her, out into the hall
   }
 
   get thrilled(): boolean {
@@ -181,6 +200,6 @@ export class Catwalk implements PlaceView {
     this.sun.target.position.set(x, 0.6, z);
     // the buttons cover the lower part, so she stands higher in the picture
     const phone = this.rig.camera.aspect < 1;
-    this.rig.show({ x: x * 0.5, y: phone ? 0.42 : 0.76, z, height: phone ? 3.6 : 2.95, width: 1.6 }, dt);
+    this.rig.follow({ x, y: phone ? 0.75 : 0.78, z, far: phone ? 3.4 : 3.1, fov: phone ? 58 : 52, beside: 0, dodge: false, bounds: CAMERA }, dt);
   }
 }

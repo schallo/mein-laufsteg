@@ -90,6 +90,7 @@ A 3D room she walks through. The figure she moves is the one she is dressing.
 | Tanzecke | watch and buy dances, see Dances |
 
 **Moving around**
+- Third person, never from above: the camera follows behind her at shoulder height and swings round as she walks. Up is always away from the camera. Dragging looks around. (Asked for by the owner on 2026-12-30.)
 - She walks with the joystick or arrow keys, as on the catwalk. Tapping or clicking a station makes the figure walk there and opens it. **(call)**
 - When she stands at a station, an "Öffnen" button appears. On a computer, Enter does the same **(call)**.
 - Each round starts in the middle of the room, in the plain top and shorts **(call)**. The theme stays visible at the top.
@@ -151,7 +152,7 @@ This applies to every station except the Tanzecke. The closet opens and the view
 - A pose is held until she walks, jumps or picks another pose or dance. Movements blend smoothly.
 - The curtain opens and the audience starts clapping as she enters **(call)**.
 - The figure stays on the catwalk and cannot fall off.
-- The camera follows from the front and stays close enough to see the outfit.
+- The camera follows behind her, as in the dressing room. For a pose, a dance and the rating she turns to the audience and the camera comes round to the front, so the outfit is seen.
 - The audience is made of simple low poly figures. It claps throughout, and louder after poses and jumps.
 - Poses, dances and walking do not affect the rating. A fitting dance earns bonus stars, see Dances.
 

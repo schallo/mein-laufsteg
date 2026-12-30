@@ -1,5 +1,5 @@
 export interface Walker { x: number; z: number; y: number; vy: number; facing: number; target?: { x: number; z: number } }
-/** x to the right, z towards the viewer, both from -1 to 1 */
+/** x to the right, z towards the viewer, both from -1 to 1; `step` wants them along the axes of the room */
 export interface Input { x: number; z: number; jump: boolean }
 /** where she can walk, and how fast in metres per second */
 export interface Area { minX: number; maxX: number; minZ: number; maxZ: number; speed: number }
